@@ -20,6 +20,110 @@ final class LucentTerminalView: LocalProcessTerminalView {
         if !filtered.isEmpty { super.dataReceived(slice: filtered) }
         onData?()
     }
+
+    // MARK: Copy & paste
+    //
+    // SwiftTerm 1.10.1 pastes the clipboard verbatim. Terminals must send line breaks as CR (the
+    // Return key): a pasted LF is ^J, which nano/pico treat as "justify" and many raw-mode programs
+    // ignore, so multi-line pastes lost their newlines.
+
+    override func paste(_ sender: Any) {
+        guard let text = Self.pasteboardText(NSPasteboard.general) else { return }
+        pasteText(text)
+    }
+
+    /// Sends `text` as a paste: line breaks → CR, wrapped in bracketed-paste markers when the
+    /// program asked for them (with any end marker inside the text removed, so pasted text can't
+    /// end the paste early and be run as typed input).
+    func pasteText(_ text: String) {
+        guard !text.isEmpty else { return }
+        var s = text.replacingOccurrences(of: "\r\n", with: "\r").replacingOccurrences(of: "\n", with: "\r")
+        if getTerminal().bracketedPasteMode {
+            s = s.replacingOccurrences(of: "\u{1B}[201~", with: "")
+            send(txt: "\u{1B}[200~" + s + "\u{1B}[201~")
+        } else {
+            send(txt: s)
+        }
+    }
+
+    /// Clipboard text; files copied in Finder paste as their shell-quoted paths (like Terminal.app).
+    static func pasteboardText(_ pb: NSPasteboard) -> String? {
+        if let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
+           !urls.isEmpty {
+            return urls.map { shellQuoted($0.path) }.joined(separator: " ")
+        }
+        return pb.string(forType: .string)
+    }
+
+    static func shellQuoted(_ s: String) -> String {
+        let safe = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "/._-+,:@%="))
+        if !s.isEmpty, s.unicodeScalars.allSatisfy({ safe.contains($0) }) { return s }
+        return "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
+
+    override func copy(_ sender: Any) {
+        guard selectionActive else { return }
+        let text = Self.cleanedSelection(getSelection() ?? "")
+        guard !text.isEmpty else { return }
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        pb.setString(text, forType: .string)
+    }
+
+    /// Selected text without trailing blanks on each line (cells a program cleared to spaces) and
+    /// without trailing empty lines.
+    static func cleanedSelection(_ s: String) -> String {
+        var lines = s.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n").map { line in
+            String(line.reversed().drop(while: { $0 == " " || $0 == "\u{A0}" }).reversed())
+        }
+        while lines.count > 1, lines.last?.isEmpty == true { lines.removeLast() }
+        return lines.joined(separator: "\n")
+    }
+
+    // Right-click menu.
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let menu = NSMenu()
+        menu.addItem(withTitle: "Copy", action: #selector(copy(_:)), keyEquivalent: "")
+        menu.addItem(withTitle: "Paste", action: #selector(paste(_:)), keyEquivalent: "")
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Select All", action: #selector(selectAll(_:)), keyEquivalent: "")
+        menu.items.forEach { $0.target = self }
+        return menu
+    }
+
+    // MARK: Selecting while a program captures the mouse
+    //
+    // Programs with mouse reporting on (vim `mouse=a`, htop, tmux, less --mouse) receive every
+    // click, so text couldn't be selected at all. Shift-drag selects anyway (foot/xterm/kitty
+    // convention; Option too when it isn't MacLucent's modifier). SwiftTerm's mouse handlers aren't
+    // overridable, so a monitor switches mouse reporting off for that one gesture.
+
+    private static var forcingSelection: LucentTerminalView?
+
+    private static var selectionMonitor: Any?
+
+    static func installSelectionOverride() {
+        guard selectionMonitor == nil else { return }
+        selectionMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp]) { e in
+            if e.type == .leftMouseUp {
+                if let t = forcingSelection {
+                    forcingSelection = nil
+                    // After the view has handled this mouse-up.
+                    DispatchQueue.main.async { t.allowMouseReporting = true }
+                }
+                return e
+            }
+            let flags = e.modifierFlags.intersection([.command, .shift, .option, .control])
+            guard flags == .shift || (flags == .option && Config.shared.mod != .option),
+                  let content = e.window?.contentView,
+                  let hit = content.hitTest(content.convert(e.locationInWindow, from: nil)),
+                  let t = sequence(first: hit, next: { $0.superview }).lazy.compactMap({ $0 as? LucentTerminalView }).first,
+                  t.getTerminal().mouseMode != .off else { return e }
+            t.allowMouseReporting = false
+            forcingSelection = t
+            return e
+        }
+    }
 }
 
 extension TerminalView {

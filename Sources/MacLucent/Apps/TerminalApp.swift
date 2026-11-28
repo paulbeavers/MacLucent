@@ -32,6 +32,7 @@ final class TerminalApp: NSObject, TileApp, LocalProcessTerminalViewDelegate {
         terminal.subviews.compactMap { $0 as? NSScroller }.forEach { $0.isHidden = true }
         terminal.processDelegate = self
         terminal.optionAsMetaKey = true
+        LucentTerminalView.installSelectionOverride()
         effect.content = terminal
         effect.padding = padding
         effect.addSubview(terminal)

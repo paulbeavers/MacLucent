@@ -100,6 +100,13 @@ Don't add per-app `switch` statements elsewhere. App shortcuts must not clash wi
   `windowCommand` traps with "unexpected enum case" (Neovim sends `CSI 22;0;0t` at startup — it
   crashed MacLucent). `TerminalOutputFilter` removes them and `LucentTerminalView.answerWindowOp`
   answers the size queries (14/15/16/18/19, 20/21 empty); move/resize/title-stack are ignored.
+- **Terminal copy/paste is MacLucent's** (`LucentTerminalView`, overriding SwiftTerm 1.10.1's):
+  paste sends line breaks as CR (SwiftTerm pasted raw LF = ^J, which nano/pico treat as
+  "justify" — multi-line pastes lost their newlines), strips `ESC[201~` inside bracketed pastes,
+  pastes Finder files as quoted paths; copy trims trailing blanks. Shift-drag (and Option-drag
+  when ⌥ isn't the modifier) selects even when a program has mouse reporting on — SwiftTerm's
+  mouse handlers are `public`, not `open`, so a local monitor turns `allowMouseReporting` off
+  for that gesture. Right-click menu: Copy / Paste / Select All.
 - **macOS window restoration is off** (`ApplePersistenceIgnoreState`, `isRestorable = false`):
   MacLucent restores its own session, and after a crash macOS otherwise blocks the next launch with
   a modal "reopen windows?" alert (it froze a test instance on the user's screen).
