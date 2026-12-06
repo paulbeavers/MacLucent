@@ -169,7 +169,7 @@ are visible.
 
 MacLucent's terminals have a few Linux commands on `PATH` (from `MacLucent.app/Contents/Resources/bin`):
 
-- **`mlctl`**, MacLucent's `hyprctl`: `mlctl dispatch workspace 3`, `dispatch exec 'npm run dev'`
+- **`mlctl`**, MacLucent's `hyprctl`: `mlctl dispatch workspace 3` (or just `mlctl workspace 3`), `dispatch exec 'npm run dev'`
   (a terminal tile running it, in the current folder), `dispatch launch browser http://localhost:3000`,
   `movefocus l`, `movetoworkspace 2`, `killactive`, `fullscreen`, `togglefloating`, …;
   `clients`, `workspaces`, `activewindow` (`-j` for JSON). `mlctl help` lists everything.

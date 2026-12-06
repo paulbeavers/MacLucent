@@ -17,7 +17,7 @@ enum Control {
                                    show a notification (also: notify-send)
                                    -u, --urgency low|normal|critical   -t, --expire-time <ms>
                                    -a, --app-name <name>               -p, --print-id
-      dispatch <dispatcher> [arg]  run a window-manager action (see below)
+      dispatch <dispatcher> [arg]  run a window-manager action (see below); `dispatch` may be left out
       clients                      list windows
       workspaces                   list workspaces
       activewindow                 the focused window
@@ -82,6 +82,8 @@ enum Control {
             if json { return .ok(encode(apps.map { ["id": $0.id, "name": $0.name] })) }
             return .ok(apps.map { $0.id.padding(toLength: 12, withPad: " ", startingAt: 0) + $0.name }.joined(separator: "\n"))
         default:
+            // Shorthand: `mlctl workspace 2` = `mlctl dispatch workspace 2`.
+            if dispatchers.contains(command) { return dispatch(args, cwd: request.cwd, wm: wm) }
             return .error("mlctl: unknown command '\(command)' (try: mlctl help)", status: 2)
         }
     }
