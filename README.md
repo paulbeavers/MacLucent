@@ -122,6 +122,26 @@ terminal** in its folder, or **stop** it (SIGTERM, with a Force Stop offer if it
 unless you tick **Show all**. Sockets are found with libproc (no `lsof`); only your own processes
 are visible.
 
+### Scripting: mlctl, xdg-open, notify-send
+
+MacLucent's terminals have a few Linux commands on `PATH` (from `MacLucent.app/Contents/Resources/bin`):
+
+- **`mlctl`**, MacLucent's `hyprctl`: `mlctl dispatch workspace 3`, `dispatch exec 'npm run dev'`
+  (a terminal tile running it, in the current folder), `dispatch launch browser http://localhost:3000`,
+  `movefocus l`, `movetoworkspace 2`, `killactive`, `fullscreen`, `togglefloating`, …;
+  `clients`, `workspaces`, `activewindow` (`-j` for JSON). `mlctl help` lists everything.
+- **`xdg-open`**: URLs and HTML/PDF/SVG files open in a browser tile, folders in Finder, other files in
+  their Mac app.
+- **`notify-send`** (`-u low|normal|critical`, `-t ms`, `-a app`): a notification in MacLucent's top-right
+  corner; click it to jump to the terminal it came from. Programs can also notify with the escape
+  sequences `OSC 9` and `OSC 777` (Claude Code, build tools, `printf '\e]9;done\a'`).
+- **`wl-copy` / `wl-paste`**: the clipboard (programs can also copy with `OSC 52`, e.g. Neovim over ssh).
+- Settings → Terminal → **GNU tools first** puts Homebrew's GNU coreutils/sed/grep (`brew install coreutils
+  gnu-sed grep findutils`) ahead of the macOS tools in new terminals.
+
+Each MacLucent instance listens on its own socket (`MACLUCENT_SOCKET` in its terminals); from outside
+MacLucent, `mlctl` uses the running instance's `default.sock` in the user temp folder.
+
 ### Themes
 
 MacLucent uses **the same themes as the Lucent Hyprland config** — the `*.theme` files

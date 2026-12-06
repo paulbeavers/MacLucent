@@ -7,6 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var sessionTimer: Timer?
     private var desktop: DesktopView!
     private(set) var manager: WindowManager!
+    private var controlServer: ControlServer?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Config.migrateLegacyDirectory() // before loading settings/session from the new folder
@@ -58,6 +59,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.contentView = desktop
         manager = WindowManager(desktop: desktop)
         desktop.onOverlayDismissed = { [weak self] in self?.manager.overlayDismissed() }
+        Notifier.shared.stack = desktop.notifications
+        Notifier.shared.onActivate = { [weak self] app in
+            guard let self, let w = self.manager.allWindows.first(where: { $0.app === app }),
+                  let ws = self.manager.workspace(of: w) else { return }
+            if ws !== self.manager.current { self.manager.switchTo(ws.index) }
+            self.manager.focus(w)
+        }
+        startControlServer() // before any terminal starts: they get its path
 
         window.setFrame(covering ? screen.frame : screen.visibleFrame, display: true)
         if covering {
@@ -87,6 +96,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             MainActor.assumeIsolated { self?.manager.saveSession() }
         }
         runDebugArguments()
+    }
+
+    /// `mlctl`'s socket. Scripted test runs get their own socket but don't take over
+    /// `default.sock`, which belongs to the user's instance.
+    private func startControlServer() {
+        let env = ProcessInfo.processInfo.environment
+        let isMain = env["ML_BACKGROUND"] == nil && !CommandLine.arguments.contains("--snapshot")
+        controlServer = ControlServer(isMainInstance: isMain) { [weak self] request in
+            guard let manager = self?.manager else { return .error("MacLucent is starting") }
+            return Control.handle(request, wm: manager)
+        }
+        TerminalApp.controlSocket = controlServer?.path
     }
 
     /// Developer aids: `--open terminal,browser` opens extra windows, `--snapshot <png>` renders
@@ -158,6 +179,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         manager.saveSession() // before shutting windows down
+        controlServer?.stop()
         manager.allWindows.forEach { $0.app.shutdown() }
     }
 

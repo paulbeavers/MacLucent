@@ -5,6 +5,8 @@ final class DesktopView: NSView {
     let wallpaper = WallpaperView()
     let stage = NSView()
     let bar = BarView()
+    /// Notification toasts: above the windows and bar, below overlays.
+    let notifications = NotificationStackView()
     private(set) var overlay: OverlayView?
     var onStageResize: (() -> Void)?
     var onOverlayDismissed: (() -> Void)?
@@ -21,6 +23,7 @@ final class DesktopView: NSView {
         stage.wantsLayer = true
         addSubview(stage)
         addSubview(bar)
+        addSubview(notifications)
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -36,6 +39,7 @@ final class DesktopView: NSView {
                            width: bounds.width - c.gapsOut * 2 - leftInset, height: c.barHeight)
         let top = c.barMargin + c.barHeight
         stage.frame = CGRect(x: 0, y: top, width: bounds.width, height: max(0, bounds.height - top))
+        notifications.frame = bounds
         overlay?.frame = bounds
         if stage.frame.size != lastStageSize {
             lastStageSize = stage.frame.size

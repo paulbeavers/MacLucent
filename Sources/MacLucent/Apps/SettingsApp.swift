@@ -85,6 +85,8 @@ final class SettingsApp: NSObject, TileApp {
               get: { self.c.terminalFontFamily ?? "Automatic" },
               set: { self.c.terminalFontFamily = $0 == "Automatic" ? nil : $0 })
         slider("Font size", 9...24, step: 1, fmt: "%.0f pt", get: { Double(self.c.terminalFontSize) }, set: { self.c.terminalFontSize = CGFloat($0) })
+        toggle("GNU tools first", note: "New terminals use Homebrew's GNU coreutils, sed, grep… under their Linux names",
+               get: { self.c.gnuTools }, set: { self.c.gnuTools = $0 })
 
         header("Browser", nil)
         text("Home page", get: { self.c.homepage }, set: { self.c.homepage = $0 })

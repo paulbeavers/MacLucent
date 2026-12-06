@@ -12,6 +12,13 @@ APP="build/MacLucent.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/MacLucent"
+# mlctl (hyprctl-like control) — also answers as xdg-open, notify-send, wl-copy and
+# wl-paste. Resources/bin holds those names as links; MacLucent's terminals put it on PATH.
+cp "$(dirname "$BIN")/mlctl" "$APP/Contents/MacOS/mlctl"
+mkdir -p "$APP/Contents/Resources/bin"
+for tool in mlctl xdg-open notify-send wl-copy wl-paste; do
+  ln -s ../../MacOS/mlctl "$APP/Contents/Resources/bin/$tool"
+done
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp -R Resources/Fonts "$APP/Contents/Resources/Fonts"   # bundled coding fonts + their licenses
 cp -R Resources/Themes "$APP/Contents/Resources/Themes" # Lucent themes (*.theme)

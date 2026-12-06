@@ -42,6 +42,9 @@ open build/MacLucent.app          # native full screen (own Space); --windowed /
 | `Core/TileWindow.swift` | Window decoration: gradient border, rounding, shadow, dim |
 | `Core/Config.swift` | All settings (hyprland.conf-like), persistence to `~/.config/maclucent/settings.json`, legacy-folder migration |
 | `Core/Session.swift` | Session save/restore (`session.json`), app-agnostic |
+| `Core/ControlServer.swift`, `Core/Control.swift` | Control socket (`<user temp>/maclucent/<pid>.sock`, `default.sock` link for the main instance) and the `mlctl` commands/dispatchers |
+| `UI/Notifications.swift` | `Notifier` + toast stack (notify-send, OSC 9/777); timeouts count only while the app is active |
+| `Sources/mlctl/` | Separate Foundation-only target; busybox-style also `xdg-open`, `notify-send`, `wl-copy`, `wl-paste` (links in `Contents/Resources/bin`, appended to PATH by the bash startup file) |
 | `Core/BundledFonts.swift` | Registers fonts in `Resources/Fonts` for the process |
 | `Core/Themes.swift`, `UI/ThemePicker.swift` | Lucent `*.theme` parser, `Palette` (19 roles), theme library; Settings grid + launcher picker |
 | `Apps/TileApp.swift` | **`TileApp` protocol, `AppDescriptor`, `AppRegistry`, `AppShortcut`, `JSONValue`** |
@@ -210,6 +213,12 @@ Don't add per-app `switch` statements elsewhere. App shortcuts must not clash wi
 - ⌥Tab cycles **only workspaces that have windows** (user tried "all workspaces" and reverted).
 - Session restore: on by default; old-format session files still load (`resolvedState`).
   Test runs never read/write the session or migrate the config folder.
+- **OSC 9 is shared with ConEmu**: payloads starting with a number (`9;4;…` progress, `9;9;cwd`)
+  aren't notifications. `LucentTerminalView` registers its own OSC 9 handler, so it re-parses `9;4`
+  and calls SwiftTerm's public `progressReport` to keep the progress bar.
+- Test instances (`ML_BACKGROUND`/`--snapshot`) get their own socket but never touch `default.sock`.
+  Drive them with `MACLUCENT_SOCKET=<dir>/<pid>.sock …/Resources/bin/mlctl`. Don't run
+  `wl-copy` in tests — it writes the user's real clipboard.
 
 ## Testing without disturbing the user (important)
 

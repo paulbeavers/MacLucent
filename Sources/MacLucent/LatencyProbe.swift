@@ -91,6 +91,52 @@ final class LucentTerminalView: LocalProcessTerminalView {
         return menu
     }
 
+    // MARK: Notifications from programs (OSC 9, OSC 777)
+    //
+    // SwiftTerm 1.10.1 parses OSC 777 but its Mac view drops it, and uses OSC 9 only for
+    // ConEmu's progress bar (`9;4;state;pct`). `OSC 9 ; text` (iTerm2/Ghostty/kitty style) and
+    // `OSC 777 ; notify ; title ; body` (urxvt/foot style) become MacLucent notifications.
+    // OSC 9 payloads that start with a number are ConEmu commands: 4 (progress) still goes to
+    // SwiftTerm's progress bar, the rest (e.g. 9;9 = working directory) are ignored.
+    var onNotify: ((_ title: String, _ body: String) -> Void)?
+
+    func installNotificationHandlers() {
+        let t = getTerminal()
+        t.registerOscHandler(code: 777) { [weak self] data in
+            guard let s = String(bytes: data, encoding: .utf8) else { return }
+            let parts = s.components(separatedBy: ";")
+            guard parts.count >= 2, parts[0] == "notify", !parts[1].isEmpty else { return }
+            let body = parts.dropFirst(2).joined(separator: ";")
+            MainActor.assumeIsolated { self?.onNotify?(parts[1], body) }
+        }
+        t.registerOscHandler(code: 9) { [weak self] data in
+            guard let s = String(bytes: data, encoding: .utf8), !s.isEmpty else { return }
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if s.range(of: #"^[0-9]+(;|$)"#, options: .regularExpression) != nil {
+                    if let report = Self.progressReport(s) { self.progressReport(source: self.getTerminal(), report: report) }
+                    return
+                }
+                self.onNotify?(s, "")
+            }
+        }
+    }
+
+    /// `4;state[;percent]`, as SwiftTerm parses it.
+    static func progressReport(_ s: String) -> Terminal.ProgressReport? {
+        let parts = s.split(separator: ";", omittingEmptySubsequences: false)
+        guard parts.count >= 2, parts[0] == "4", parts[1].count == 1, let raw = Int(parts[1]),
+              let state = Terminal.ProgressReportState(rawValue: raw) else { return nil }
+        var progress: UInt8?
+        if parts.count >= 3, !parts[2].isEmpty {
+            guard let p = Int(parts[2]) else { return nil }
+            progress = UInt8(max(0, min(p, 100)))
+        } else if state == .set {
+            progress = 0
+        }
+        return Terminal.ProgressReport(state: state, progress: state == .remove ? nil : progress)
+    }
+
     // MARK: Selecting while a program captures the mouse
     //
     // Programs with mouse reporting on (vim `mouse=a`, htop, tmux, less --mouse) receive every

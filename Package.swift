@@ -5,7 +5,9 @@ let package = Package(
     name: "MacLucent",
     platforms: [.macOS(.v13)],
     products: [
-        .executable(name: "lucent", targets: ["MacLucent"])
+        .executable(name: "lucent", targets: ["MacLucent"]),
+        // Command-line control (hyprctl-like) + xdg-open / notify-send / wl-copy / wl-paste.
+        .executable(name: "mlctl", targets: ["mlctl"]),
     ],
     dependencies: [
         // 1.99.x (pre-2.0) introduced an off-main render loop that stalls 150–300 ms on real typing.
@@ -16,6 +18,7 @@ let package = Package(
             name: "MacLucent",
             dependencies: [.product(name: "SwiftTerm", package: "SwiftTerm")],
             path: "Sources/MacLucent"
-        )
+        ),
+        .executableTarget(name: "mlctl", path: "Sources/mlctl"),
     ]
 )

@@ -15,6 +15,11 @@ final class TerminalApp: NSObject, TileApp, LocalProcessTerminalViewDelegate {
     private var container: PaddedContainer { view as! PaddedContainer }
     private var appliedTheme = Config.shared.themeID
     private let padding: CGFloat = 8
+    /// Identifies this terminal to `mlctl` (exported as `MACLUCENT_TERMINAL`), so a
+    /// notification can lead back to it.
+    let token = String(UUID().uuidString.prefix(8)).lowercased()
+    /// MacLucent's control socket, exported to shells as `MACLUCENT_SOCKET` (set at launch).
+    static var controlSocket: String?
 
     /// `command` is typed into the new shell (e.g. `ssh …` from Machines).
     init(directory: String? = nil, command: String? = nil) {
@@ -33,6 +38,11 @@ final class TerminalApp: NSObject, TileApp, LocalProcessTerminalViewDelegate {
         terminal.processDelegate = self
         terminal.optionAsMetaKey = true
         LucentTerminalView.installSelectionOverride()
+        terminal.installNotificationHandlers()
+        terminal.onNotify = { [weak self] title, body in
+            guard let self else { return }
+            Notifier.shared.post(summary: title, body: body, app: self.title, source: self)
+        }
         effect.content = terminal
         effect.padding = padding
         effect.addSubview(terminal)
@@ -42,7 +52,7 @@ final class TerminalApp: NSObject, TileApp, LocalProcessTerminalViewDelegate {
         let dir = directory.flatMap { FileManager.default.fileExists(atPath: $0) ? $0 : nil } ?? NSHomeDirectory()
         currentDirectory = dir
         terminal.startProcess(executable: shell, args: ["--rcfile", Self.startupFile, "-i"],
-                              environment: Self.environment(shell: shell),
+                              environment: Self.environment(shell: shell, token: token),
                               execName: nil, currentDirectory: dir)
         if let command { terminal.send(txt: command + "\n") } // buffered until bash reads it
     }
@@ -68,6 +78,19 @@ final class TerminalApp: NSObject, TileApp, LocalProcessTerminalViewDelegate {
             *";__lucent_osc7;"*) ;;
             *) PROMPT_COMMAND="__lucent_osc7${PROMPT_COMMAND:+;$PROMPT_COMMAND}" ;;
         esac
+        # Settings → Terminal → GNU tools first: Homebrew's GNU coreutils/sed/grep/… under their
+        # Linux names (ls --color, sed -i, date -d) ahead of the macOS ones.
+        if [ -n "${MACLUCENT_GNU_TOOLS:-}" ]; then
+            for __lucent_d in /opt/homebrew/opt/*/libexec/gnubin /usr/local/opt/*/libexec/gnubin; do
+                [ -d "$__lucent_d" ] || continue
+                case ":$PATH:" in *":$__lucent_d:"*) ;; *) PATH="$__lucent_d:$PATH" ;; esac
+            done
+            unset __lucent_d
+        fi
+        # mlctl, xdg-open, notify-send, wl-copy, wl-paste — last, so the user's own win.
+        if [ -n "${MACLUCENT_BIN:-}" ] && [ -d "$MACLUCENT_BIN" ]; then
+            case ":$PATH:" in *":$MACLUCENT_BIN:"*) ;; *) PATH="$PATH:$MACLUCENT_BIN" ;; esac
+        fi
         """#
         let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("lucent-bash-startup.sh")
         try? script.write(to: url, atomically: true, encoding: .utf8)
@@ -82,7 +105,14 @@ final class TerminalApp: NSObject, TileApp, LocalProcessTerminalViewDelegate {
         return "/bin/bash"
     }
 
-    static func environment(shell: String) -> [String] {
+    /// Contents/Resources/bin of the app bundle (absent in a bare `swift run` binary).
+    static var binDirectory: String? {
+        guard let r = Bundle.main.resourcePath else { return nil }
+        let dir = (r as NSString).appendingPathComponent("bin")
+        return FileManager.default.fileExists(atPath: dir) ? dir : nil
+    }
+
+    static func environment(shell: String, token: String) -> [String] {
         var env = ProcessInfo.processInfo.environment
         // Strip variables that belong to whatever launched us.
         for k in ["TERM_SESSION_ID", "TERM_PROGRAM", "TERM_PROGRAM_VERSION", "ITERM_SESSION_ID", "KITTY_WINDOW_ID",
@@ -95,6 +125,11 @@ final class TerminalApp: NSObject, TileApp, LocalProcessTerminalViewDelegate {
         env["SHELL"] = shell
         env["LANG"] = env["LANG"] ?? "en_US.UTF-8"
         env["BASH_SILENCE_DEPRECATION_WARNING"] = "1"
+        for k in ["MACLUCENT_SOCKET", "MACLUCENT_TERMINAL", "MACLUCENT_BIN", "MACLUCENT_GNU_TOOLS"] { env[k] = nil }
+        env["MACLUCENT_TERMINAL"] = token
+        if let s = controlSocket { env["MACLUCENT_SOCKET"] = s }
+        if let b = binDirectory { env["MACLUCENT_BIN"] = b }
+        if Config.shared.gnuTools { env["MACLUCENT_GNU_TOOLS"] = "1" }
         let path = env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"
         if !path.contains("/opt/homebrew/bin") {
             env["PATH"] = "/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:" + path

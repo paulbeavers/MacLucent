@@ -65,6 +65,7 @@ struct SettingsFile: Codable {
     var floatingWorkspaces: [Int]?
     var modifierKey: String?
     var restoreSession: Bool?
+    var gnuTools: Bool?
     var theme: String?
 }
 
@@ -149,6 +150,8 @@ final class Config {
     var homepage = "https://duckduckgo.com"
     var searchURL = "https://duckduckgo.com/?q=%s"
     var terminalFontSize: CGFloat = 13
+    /// New terminals put Homebrew's GNU tools (…/libexec/gnubin) ahead of the macOS ones.
+    var gnuTools = false
     /// User-chosen terminal font family; nil picks the first installed of `terminalFontNames`.
     var terminalFontFamily: String?
     /// "Automatic" picks the first available; the first ones are bundled with the app.
@@ -253,7 +256,7 @@ final class Config {
             workspaceAnimationDuration: workspaceAnimationDuration, homepage: homepage, searchURL: searchURL,
             terminalFontSize: terminalFontSize, terminalFontFamily: terminalFontFamily ?? "",
             wallpaperPath: wallpaperPath ?? "", floatingWorkspaces: floatingWorkspaces.sorted(),
-            modifierKey: modifierKey.rawValue, restoreSession: restoreSession, theme: themeID)
+            modifierKey: modifierKey.rawValue, restoreSession: restoreSession, gnuTools: gnuTools, theme: themeID)
     }
 
     func apply(_ f: SettingsFile) {
@@ -283,6 +286,7 @@ final class Config {
         if let v = f.floatingWorkspaces { floatingWorkspaces = Set(v) }
         if let v = f.modifierKey.flatMap(ModifierKey.init(rawValue:)) { modifierKey = v }
         if let v = f.restoreSession { restoreSession = v }
+        if let v = f.gnuTools { gnuTools = v }
     }
 
     /// Load saved settings, if any. Call once at launch, before any views are built.

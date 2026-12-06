@@ -71,6 +71,8 @@ ditto --norsrc --noextattr build/MacLucent.app "$APP"
 if [ $SIGNED -eq 1 ]; then
   # Developer ID + hardened runtime + secure timestamp: what notarization requires. The
   # entitlement keeps Machines (Virtualization.framework) working.
+  # Nested code first: the mlctl helper (no entitlements needed).
+  codesign --force --timestamp --options runtime --sign "$APP_ID" "$APP/Contents/MacOS/mlctl"
   codesign --force --timestamp --options runtime --entitlements Resources/Lucent.entitlements \
     --sign "$APP_ID" "$APP"
   codesign --verify --strict --deep "$APP"

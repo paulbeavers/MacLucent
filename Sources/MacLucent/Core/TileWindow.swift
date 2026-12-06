@@ -4,6 +4,9 @@ import QuartzCore
 /// The "window" decoration: rounded corners, gradient border, shadow. Hosts a TileApp's view.
 final class TileWindow: NSView {
     let app: TileApp
+    /// Stable number for scripting (`mlctl clients`, `dispatch focuswindow N`).
+    let id: Int
+    private static var nextID = 1
     /// The AppRegistry id this window was launched from, if any.
     var appID: String?
     /// Position and size when its workspace is floating (nil until it has floated once).
@@ -25,6 +28,8 @@ final class TileWindow: NSView {
 
     init(app: TileApp) {
         self.app = app
+        id = Self.nextID
+        Self.nextID += 1
         super.init(frame: .zero)
         wantsLayer = true
         layer?.masksToBounds = false
