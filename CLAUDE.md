@@ -122,6 +122,11 @@ Don't add per-app `switch` statements elsewhere. App shortcuts must not clash wi
   program (`encodeButton`/`sendEvent`); alternate screen without it → ↑/↓ keys (xterm alternate
   scroll); normal screen or Shift+scroll → SwiftTerm's scrollback. Trackpad deltas are accumulated
   per cell height.
+  **Find the terminal with `LucentTerminalView.terminal(under:)`** (both the wheel and the
+  selection monitors): `contentView.hitTest` takes the point in its *superview's* (window)
+  coordinates. Converting into the flipped content view first mirrored it vertically — the wheel
+  scrolled the tile above/below or nothing, and resizing changed which (user: "does not always work",
+  "scrolls in the wrong window"; 5/20 points right before, 20/20 after in a four-pane test).
 - **macOS window restoration is off** (`ApplePersistenceIgnoreState`, `isRestorable = false`):
   MacLucent restores its own session, and after a crash macOS otherwise blocks the next launch with
   a modal "reopen windows?" alert (it froze a test instance on the user's screen).

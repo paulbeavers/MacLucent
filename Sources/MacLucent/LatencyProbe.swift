@@ -153,12 +153,20 @@ final class LucentTerminalView: LocalProcessTerminalView {
     static func installWheelOverride() {
         guard wheelMonitor == nil else { return }
         wheelMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { e in
-            guard let content = e.window?.contentView,
-                  let hit = content.hitTest(content.convert(e.locationInWindow, from: nil)),
-                  let t = sequence(first: hit, next: { $0.superview }).lazy.compactMap({ $0 as? LucentTerminalView }).first
-            else { return e }
+            guard let t = terminal(under: e) else { return e }
             return t.handleWheel(e) ? nil : e
         }
+    }
+
+    /// The terminal under the pointer. `hitTest` takes a point in the *superview's* coordinates —
+    /// for the content view that's the window's, i.e. `locationInWindow` as is. Converting it into
+    /// the (flipped) content view first mirrored it vertically: the wheel went to the tile above or
+    /// below the pointer, or to nothing near the top of a tile, and resizing changed which.
+    static func terminal(under e: NSEvent) -> LucentTerminalView? {
+        guard let content = e.window?.contentView,
+              let hit = content.hitTest(content.superview?.convert(e.locationInWindow, from: nil) ?? e.locationInWindow)
+        else { return nil }
+        return sequence(first: hit, next: { $0.superview }).lazy.compactMap { $0 as? LucentTerminalView }.first
     }
 
     /// True when the event was sent to the program (and must not reach SwiftTerm).
@@ -216,9 +224,7 @@ final class LucentTerminalView: LocalProcessTerminalView {
             }
             let flags = e.modifierFlags.intersection([.command, .shift, .option, .control])
             guard flags == .shift || (flags == .option && Config.shared.mod != .option),
-                  let content = e.window?.contentView,
-                  let hit = content.hitTest(content.convert(e.locationInWindow, from: nil)),
-                  let t = sequence(first: hit, next: { $0.superview }).lazy.compactMap({ $0 as? LucentTerminalView }).first,
+                  let t = terminal(under: e),
                   t.getTerminal().mouseMode != .off else { return e }
             t.allowMouseReporting = false
             forcingSelection = t
