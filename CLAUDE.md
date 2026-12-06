@@ -133,6 +133,7 @@ Don't add per-app `switch` statements elsewhere. App shortcuts must not clash wi
   The same setting (Settings → "Window opacity", still stored as `terminalOpacity`) applies to every
   built-in app (user asked): app backgrounds/toolbars use `Config.tileBackground(_:)`; use it for
   new apps' backgrounds too. Web pages stay opaque; the Markdown page's CSS background is transparent.
+  The bar's tint follows it as well (`BarView.tint`; lighter in the same proportion with blur on).
 - **Split borders are dragged in `WindowManager`'s local event monitor** (`beginSplitDrag` /
   `continueSplitDrag`), not by `WorkspaceView`'s mouseDown: AppKit's routing to the view behind the
   tiles stopped delivering those drags (user: "any horizontal resize does not work — it used to").

@@ -45,7 +45,7 @@ final class BarView: NSView {
         background.appearance = c.appearance
         if c.blur { addSubview(background) }
         tint.wantsLayer = true
-        tint.layer?.backgroundColor = c.crust.withAlphaComponent(c.blur ? 0.55 : 0.85).cgColor
+        tint.layer?.backgroundColor = Self.tint(c).cgColor
         addSubview(tint)
 
         logo.image = NSImage(systemSymbolName: "square.grid.2x2.fill", accessibilityDescription: nil)
@@ -76,6 +76,12 @@ final class BarView: NSView {
         NotificationCenter.default.addObserver(self, selector: #selector(configChanged), name: .configDidChange, object: nil)
     }
 
+    /// Follows Settings → Window opacity like the tiles; with blur the tint is lighter (the blur
+    /// already softens what's behind), in the same proportion as before (0.55 vs 0.85).
+    private static func tint(_ c: Config) -> NSColor {
+        c.crust.withAlphaComponent(c.terminalOpacity * (c.blur ? 0.65 : 1))
+    }
+
     @objc private func configChanged() {
         let c = Config.shared
         layer?.cornerRadius = c.rounding
@@ -84,7 +90,7 @@ final class BarView: NSView {
         } else if !c.blur {
             background.removeFromSuperview()
         }
-        tint.layer?.backgroundColor = c.crust.withAlphaComponent(c.blur ? 0.55 : 0.85).cgColor
+        tint.layer?.backgroundColor = Self.tint(c).cgColor
         // Theme colours
         layer?.borderColor = c.surface1.withAlphaComponent(0.6).cgColor
         background.appearance = c.appearance
