@@ -23,7 +23,7 @@ final class SettingsApp: NSObject, TileApp {
         view = root
         super.init()
         root.wantsLayer = true
-        root.layer?.backgroundColor = Config.shared.mantle.cgColor
+        root.layer?.backgroundColor = Config.shared.tileBackground(Config.shared.mantle).cgColor
         root.appearance = Config.shared.appearance
 
         scroll.drawsBackground = false
@@ -63,7 +63,7 @@ final class SettingsApp: NSObject, TileApp {
         toggle("Drop shadow", get: { self.c.shadow }, set: { self.c.shadow = $0 })
         slider("Dim inactive windows", 0...0.6, step: 0.05, fmt: "%.0f%%", scale: 100,
                get: { Double(self.c.inactiveDim) }, set: { self.c.inactiveDim = CGFloat($0) })
-        slider("Terminal opacity", 0.5...1, step: 0.01, fmt: "%.0f%%", scale: 100,
+        slider("Window opacity", 0.5...1, step: 0.01, fmt: "%.0f%%", scale: 100,
                get: { Double(self.c.terminalOpacity) }, set: { self.c.terminalOpacity = CGFloat($0) })
         toggle("Background blur", note: "Costs some redraw performance",
                get: { self.c.blur }, set: { self.c.blur = $0 })
@@ -394,7 +394,7 @@ final class SettingsApp: NSObject, TileApp {
         refreshers.removeAll()
         targets.removeAll()
         view.appearance = c.appearance
-        view.layer?.backgroundColor = c.mantle.cgColor
+        view.layer?.backgroundColor = c.tileBackground(c.mantle).cgColor
         build()
         layout()
         scroll.contentView.scroll(to: offset)

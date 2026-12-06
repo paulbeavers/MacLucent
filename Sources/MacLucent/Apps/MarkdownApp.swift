@@ -216,12 +216,12 @@ final class MarkdownApp: NSObject, TileApp {
 
     private func applyColors() {
         view.appearance = c.appearance
-        view.layer?.backgroundColor = c.base.cgColor
+        view.layer?.backgroundColor = c.tileBackground(c.base).cgColor
         toolbar.wantsLayer = true
-        toolbar.layer?.backgroundColor = c.mantle.cgColor
+        toolbar.layer?.backgroundColor = c.tileBackground(c.mantle).cgColor
         [backButton, editButton, filesButton].forEach { $0.contentTintColor = c.subtext }
         pathLabel.textColor = c.subtext
-        web.underPageBackgroundColor = c.base
+        web.underPageBackgroundColor = .clear // the tile background (window opacity) shows through
     }
 
     private func updateToolbar() {
@@ -258,7 +258,7 @@ final class MarkdownApp: NSObject, TileApp {
         let mono = c.terminalFont().familyName.map { "\"\($0)\", " } ?? ""
         return """
         :root { color-scheme: \(p.isLight ? "light" : "dark"); }
-        html { background: \(hex(p.base)); }
+        html { background: transparent; }
         body { margin: 0; color: \(hex(p.text)); font: 15px/1.6 -apple-system, "SF Pro Text", "Helvetica Neue", sans-serif;
                -webkit-font-smoothing: antialiased; }
         .markdown-body { max-width: 860px; margin: 0 auto; padding: 24px 36px 64px; overflow-wrap: break-word; }

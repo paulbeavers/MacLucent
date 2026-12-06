@@ -158,7 +158,7 @@ final class PortsApp: NSObject, TileApp {
 
     private func applyColors() {
         view.appearance = c.appearance
-        view.layer?.backgroundColor = c.mantle.cgColor
+        view.layer?.backgroundColor = c.tileBackground(c.mantle).cgColor
         heading.textColor = c.text
         summary.textColor = c.subtext
         empty.textColor = c.overlay0

@@ -119,7 +119,7 @@ final class BrowserApp: NSObject, TileApp, WKNavigationDelegate, WKUIDelegate, N
 
         let c = Config.shared
         container.wantsLayer = true
-        container.layer?.backgroundColor = c.mantle.cgColor
+        container.layer?.backgroundColor = c.tileBackground(c.mantle).cgColor
 
         buildToolbar()
         container.addSubview(tabBar)
@@ -143,8 +143,8 @@ final class BrowserApp: NSObject, TileApp, WKNavigationDelegate, WKUIDelegate, N
         guard c.themeID != appliedTheme else { return }
         appliedTheme = c.themeID
         view.appearance = c.appearance
-        view.layer?.backgroundColor = c.mantle.cgColor
-        toolbar.layer?.backgroundColor = c.mantle.cgColor
+        view.layer?.backgroundColor = c.tileBackground(c.mantle).cgColor
+        toolbar.layer?.backgroundColor = c.tileBackground(c.mantle).cgColor
         urlBox.layer?.backgroundColor = c.surface0.withAlphaComponent(0.8).cgColor
         lockIcon.contentTintColor = c.overlay0
         urlField.textColor = c.text
@@ -268,7 +268,7 @@ final class BrowserApp: NSObject, TileApp, WKNavigationDelegate, WKUIDelegate, N
     private func buildToolbar() {
         let c = Config.shared
         toolbar.wantsLayer = true
-        toolbar.layer?.backgroundColor = c.mantle.cgColor
+        toolbar.layer?.backgroundColor = c.tileBackground(c.mantle).cgColor
 
         func button(_ symbol: String, _ action: Selector) -> NSButton {
             let b = NSButton(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil)!, target: self, action: action)
@@ -601,14 +601,14 @@ final class TabBarView: NSView {
     override var isFlipped: Bool { true }
 
     func refreshColors() {
-        layer?.backgroundColor = Config.shared.crust.cgColor
+        layer?.backgroundColor = Config.shared.tileBackground(Config.shared.crust).cgColor
         needsDisplay = true
     }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        layer?.backgroundColor = Config.shared.crust.cgColor
+        layer?.backgroundColor = Config.shared.tileBackground(Config.shared.crust).cgColor
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect],
                                        owner: self, userInfo: nil))
     }

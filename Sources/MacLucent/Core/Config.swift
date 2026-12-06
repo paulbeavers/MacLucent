@@ -173,6 +173,9 @@ final class Config {
     var terminalPalette = Palette.mocha
 
     var isLight: Bool { palette.isLight }
+    /// A tile background at the window opacity (Settings → Window opacity, stored as
+    /// `terminalOpacity`), so the wallpaper shows through every app, not just terminals.
+    func tileBackground(_ color: NSColor) -> NSColor { color.withAlphaComponent(terminalOpacity) }
     /// AppKit appearance matching the theme (controls, scrollers, pop-ups).
     var appearance: NSAppearance { NSAppearance(named: isLight ? .aqua : .darkAqua)! }
 

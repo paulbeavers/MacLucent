@@ -569,9 +569,9 @@ final class FilesApp: NSObject, TileApp {
 
     private func applyColors() {
         view.appearance = c.appearance
-        view.layer?.backgroundColor = c.mantle.cgColor
+        view.layer?.backgroundColor = c.tileBackground(c.mantle).cgColor
         toolbar.wantsLayer = true
-        toolbar.layer?.backgroundColor = c.base.cgColor
+        toolbar.layer?.backgroundColor = c.tileBackground(c.base).cgColor
         [upButton, homeButton, hiddenButton, terminalButton].forEach { $0.contentTintColor = c.subtext }
         branchLabel.textColor = c.palette.peach
         emptyLabel.textColor = c.overlay0

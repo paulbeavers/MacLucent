@@ -45,7 +45,7 @@ final class StatsApp: NSObject, TileApp {
         view = root
         super.init()
         root.wantsLayer = true
-        root.layer?.backgroundColor = Config.shared.mantle.cgColor
+        root.layer?.backgroundColor = Config.shared.tileBackground(Config.shared.mantle).cgColor
         root.appearance = Config.shared.appearance
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
@@ -89,7 +89,7 @@ final class StatsApp: NSObject, TileApp {
 
     @objc private func configChanged() {
         view.appearance = c.appearance
-        view.layer?.backgroundColor = c.mantle.cgColor
+        view.layer?.backgroundColor = c.tileBackground(c.mantle).cgColor
         heading.textColor = c.text
         subheading.textColor = c.subtext
         tiles.forEach { $0.refreshColors() }
@@ -306,7 +306,7 @@ final class StatTile: NSView {
 
     func refreshColors() {
         let c = Config.shared
-        layer?.backgroundColor = c.base.cgColor
+        layer?.backgroundColor = c.tileBackground(c.base).cgColor
         layer?.borderColor = c.surface0.cgColor
         label.textColor = c.subtext
         value.textColor = c.text

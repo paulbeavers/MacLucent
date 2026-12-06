@@ -130,6 +130,9 @@ Don't add per-app `switch` statements elsewhere. App shortcuts must not clash wi
   1.10.1 sets its layer to the system text background (opaque black) once at setup and never updates
   it, so the wallpaper never showed through — the opacity slider only changed the shade of grey
   (user report). Its `draw` already fills with the translucent `nativeBackgroundColor`.
+  The same setting (Settings → "Window opacity", still stored as `terminalOpacity`) applies to every
+  built-in app (user asked): app backgrounds/toolbars use `Config.tileBackground(_:)`; use it for
+  new apps' backgrounds too. Web pages stay opaque; the Markdown page's CSS background is transparent.
 - **Split borders are dragged in `WindowManager`'s local event monitor** (`beginSplitDrag` /
   `continueSplitDrag`), not by `WorkspaceView`'s mouseDown: AppKit's routing to the view behind the
   tiles stopped delivering those drags (user: "any horizontal resize does not work — it used to").

@@ -251,7 +251,7 @@ Settings → General → **Restore windows on launch**. (Scripted test runs — 
 ### Settings
 
 ⌘ , (or the launcher) opens the Settings app: floating workspaces, gaps, border size and colors, rounding, shadow,
-inactive dimming, terminal opacity and font, blur, animation speeds, browser home page and
+inactive dimming, window opacity (terminals and every built-in app), terminal font, blur, animation speeds, browser home page and
 search URL, and the wallpaper. Changes apply live and are saved to
 `~/.config/maclucent/settings.json` (hand-editable; unknown or missing keys are ignored).
 

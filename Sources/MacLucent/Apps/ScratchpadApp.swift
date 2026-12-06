@@ -211,11 +211,11 @@ final class ScratchpadApp: NSObject, TileApp, NSTextViewDelegate, NSTextStorageD
 
     private func applyColors() {
         view.appearance = c.appearance
-        view.layer?.backgroundColor = c.base.cgColor
-        sidebar.layer?.backgroundColor = c.mantle.cgColor
+        view.layer?.backgroundColor = c.tileBackground(c.base).cgColor
+        sidebar.layer?.backgroundColor = c.tileBackground(c.mantle).cgColor
         divider.layer?.backgroundColor = c.surface0.cgColor
         placeholder.textColor = c.overlay0
-        editor.backgroundColor = c.base
+        editor.backgroundColor = c.tileBackground(c.base)
         editor.drawsBackground = true
     }
 

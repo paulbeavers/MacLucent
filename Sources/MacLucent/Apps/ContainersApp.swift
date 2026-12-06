@@ -473,7 +473,7 @@ final class ContainersApp: NSObject, TileApp {
 
     private func applyColors() {
         view.appearance = c.appearance
-        view.layer?.backgroundColor = c.mantle.cgColor
+        view.layer?.backgroundColor = c.tileBackground(c.mantle).cgColor
         heading.textColor = c.text
         empty.textColor = c.overlay0
         updateSummary()

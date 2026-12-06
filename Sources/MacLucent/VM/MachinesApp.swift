@@ -216,7 +216,7 @@ final class MachinesApp: NSObject, TileApp, NSTextFieldDelegate {
 
     private func applyColors() {
         view.appearance = c.appearance
-        view.layer?.backgroundColor = c.mantle.cgColor
+        view.layer?.backgroundColor = c.tileBackground(c.mantle).cgColor
         heading.textColor = c.text
         summary.textColor = c.subtext
         empty.textColor = c.overlay0
@@ -392,7 +392,7 @@ final class NewVMForm: NSView {
 
     func applyColors() {
         let c = Config.shared
-        layer?.backgroundColor = c.base.cgColor
+        layer?.backgroundColor = c.tileBackground(c.base).cgColor
         layer?.borderWidth = 1
         layer?.borderColor = c.accent.withAlphaComponent(0.5).cgColor
         labels.forEach { $0.textColor = c.overlay0 }

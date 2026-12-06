@@ -540,16 +540,16 @@ final class ClaudeApp: NSObject, TileApp {
 
     private func applyColors() {
         view.appearance = c.appearance
-        view.layer?.backgroundColor = c.mantle.cgColor
+        view.layer?.backgroundColor = c.tileBackground(c.mantle).cgColor
         header.wantsLayer = true
-        header.layer?.backgroundColor = c.base.cgColor
+        header.layer?.backgroundColor = c.tileBackground(c.base).cgColor
         folderLabel.textColor = c.subtext
         newButton.contentTintColor = c.subtext
         transcript.linkTextAttributes = [.foregroundColor: c.palette.blue, .cursor: NSCursor.pointingHand]
         transcript.selectedTextAttributes = [.backgroundColor: c.accent.withAlphaComponent(0.3)]
-        permissionBar.layer?.backgroundColor = c.base.cgColor
+        permissionBar.layer?.backgroundColor = c.tileBackground(c.base).cgColor
         permissionBar.layer?.borderColor = c.yellow.withAlphaComponent(0.7).cgColor
-        inputScroll.layer?.backgroundColor = c.base.cgColor
+        inputScroll.layer?.backgroundColor = c.tileBackground(c.base).cgColor
         inputScroll.layer?.borderColor = c.surface1.cgColor
         input.textColor = c.text
         input.insertionPointColor = c.accent
