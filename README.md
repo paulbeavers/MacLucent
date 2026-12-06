@@ -142,6 +142,31 @@ MacLucent's terminals have a few Linux commands on `PATH` (from `MacLucent.app/C
 Each MacLucent instance listens on its own socket (`MACLUCENT_SOCKET` in its terminals); from outside
 MacLucent, `mlctl` uses the running instance's `default.sock` in the user temp folder.
 
+### Config file: maclucent.conf
+
+`~/.config/maclucent/maclucent.conf` works like `hyprland.conf` for keybindings, startup commands,
+window rules and environment. (Look and feel — gaps, borders, theme, fonts — stays in Settings.) It is
+created with commented examples on first launch; **Settings → Config file → Edit…** opens it in a
+terminal. Saving reloads it; problems show as a notification and in `mlctl reload`.
+
+```ini
+$editor = nvim
+bind = MOD, G, exec, lazygit                 # MOD = MacLucent's modifier (⌘ or ⌥); also CMD ALT CTRL SHIFT
+bind = MOD SHIFT, Z, run, open -a zoom.us    # run = background command, no tile
+bind = CTRL ALT, B, launch, browser https://github.com
+exec-once = [workspace 2; cwd ~/src/app] npm run dev        # terminal tile running a command
+launch-once = [workspace 2 silent] browser http://localhost:3000
+run-once = ~/bin/start-agent.sh              # background; output in ~/Library/Logs/MacLucent/run.log
+windowrule = workspace 3 silent, app:containers
+env = EDITOR, $editor
+source = ~/.config/maclucent/local.conf
+```
+
+Bind dispatchers are `mlctl dispatch`'s (see `mlctl help`); your bindings take precedence over
+MacLucent's own and are listed in the ⌘/ sheet and by `mlctl binds`. `silent` opens on that workspace
+without switching to it. Startup lines run once per launch — with "Restore windows on launch" on,
+they open in addition to the restored windows.
+
 ### Themes
 
 MacLucent uses **the same themes as the Lucent Hyprland config** — the `*.theme` files

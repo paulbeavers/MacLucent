@@ -131,6 +131,7 @@ final class TerminalApp: NSObject, TileApp, LocalProcessTerminalViewDelegate {
         if let s = controlSocket { env["MACLUCENT_SOCKET"] = s }
         if let b = binDirectory { env["MACLUCENT_BIN"] = b }
         if Config.shared.gnuTools { env["MACLUCENT_GNU_TOOLS"] = "1" }
+        for (k, v) in UserConfig.shared.env { env[k] = v } // maclucent.conf `env =` lines
         let path = env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"
         if !path.contains("/opt/homebrew/bin") {
             env["PATH"] = "/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:" + path

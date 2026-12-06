@@ -184,6 +184,14 @@ final class HelpOverlay: OverlayView {
             s.append(NSAttributedString(string: "\(v)\n", attributes: [
                 .font: c.uiFont(12.5, weight: .regular), .foregroundColor: c.subtext, .paragraphStyle: tab]))
         }
+        // maclucent.conf bindings (already shown with the real modifier symbols).
+        for b in UserConfig.shared.binds {
+            rowCount += 1
+            s.append(NSAttributedString(string: "\(b.label)\t", attributes: [
+                .font: c.monoUIFont(12, weight: .semibold), .foregroundColor: c.accent2, .paragraphStyle: tab]))
+            s.append(NSAttributedString(string: "\(b.dispatcher) \(b.args)\n", attributes: [
+                .font: c.uiFont(12.5, weight: .regular), .foregroundColor: c.subtext, .paragraphStyle: tab]))
+        }
         label.attributedStringValue = s
         panel.addSubview(label)
     }

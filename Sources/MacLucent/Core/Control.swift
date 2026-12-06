@@ -22,6 +22,8 @@ enum Control {
       workspaces                   list workspaces
       activewindow                 the focused window
       apps                         app ids for `dispatch launch`
+      binds                        keybindings from maclucent.conf
+      reload                       reload ~/.config/maclucent/maclucent.conf and list problems
       version                      MacLucent version and build
       help                         this text
 
@@ -29,7 +31,8 @@ enum Control {
 
     dispatchers:
       exec <command…>              new terminal tile running the command (in the current folder)
-      launch <app> [url]           open an app: terminal, browser, scratchpad, ports, …
+      run <command…>               run a command in the background (no tile; log: ~/Library/Logs/MacLucent/run.log)
+      launch <app> [arg]           open an app: terminal [command], browser [url], scratchpad, ports, …
       workspace <n | +n | -n>      switch workspace
       movetoworkspace <n>          move the focused window to workspace n
       movefocus <l|r|u|d>          move focus
@@ -65,6 +68,15 @@ enum Control {
             guard let w = wm.current.focused else { return json ? .ok("{}") : .ok("no focused window") }
             return .ok(json ? encode(client(w, wm: wm)) : describe(w, wm: wm))
         case "workspaces": return workspaces(wm, json: json)
+        case "reload":
+            let errors = UserConfig.shared.load()
+            guard UserConfig.path != nil else { return .error("no maclucent.conf for this instance") }
+            return errors.isEmpty ? .ok("ok: \(UserConfig.shared.summary)")
+                                  : Reply(status: 1, stdout: UserConfig.shared.summary + "\n", stderr: errors.joined(separator: "\n") + "\n")
+        case "binds":
+            let binds = UserConfig.shared.binds
+            if json { return .ok(encode(binds.map { ["keys": $0.label, "dispatcher": $0.dispatcher, "args": $0.args] })) }
+            return .ok(binds.map { "\($0.label.padding(toLength: 14, withPad: " ", startingAt: 0)) \($0.dispatcher) \($0.args)" }.joined(separator: "\n"))
         case "apps":
             let apps = AppRegistry.apps.filter { $0.make != nil }
             if json { return .ok(encode(apps.map { ["id": $0.id, "name": $0.name] })) }
@@ -177,6 +189,43 @@ enum Control {
 
     // MARK: dispatch
 
+    /// Dispatcher names (for `mlctl dispatch` and maclucent.conf `bind` lines).
+    static let dispatchers: Set<String> = [
+        "exec", "run", "launch", "workspace", "movetoworkspace", "movefocus", "swapwindow", "focuswindow",
+        "closewindow", "killactive", "fullscreen", "togglefloating", "togglesplit", "dismissnotify",
+    ]
+
+    /// Runs a shell command without a tile, with the same environment as MacLucent's terminals
+    /// (mlctl on PATH, maclucent.conf env). Output is appended to ~/Library/Logs/MacLucent/run.log.
+    static func runInBackground(_ command: String, cwd: String?) {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: TerminalApp.shellPath)
+        // A login-like bash so PATH matches the user's terminals; -c runs the command.
+        p.arguments = ["--rcfile", TerminalApp.startupFile, "-i", "-c", command]
+        var env: [String: String] = [:]
+        for kv in TerminalApp.environment(shell: TerminalApp.shellPath, token: "run") {
+            if let eq = kv.firstIndex(of: "=") { env[String(kv[..<eq])] = String(kv[kv.index(after: eq)...]) }
+        }
+        env["MACLUCENT_TERMINAL"] = nil
+        p.environment = env
+        let dir = cwd.map { ($0 as NSString).expandingTildeInPath } ?? NSHomeDirectory()
+        p.currentDirectoryURL = URL(fileURLWithPath: FileManager.default.fileExists(atPath: dir) ? dir : NSHomeDirectory())
+        let logDir = NSHomeDirectory() + "/Library/Logs/MacLucent"
+        try? FileManager.default.createDirectory(atPath: logDir, withIntermediateDirectories: true)
+        let logPath = logDir + "/run.log"
+        if !FileManager.default.fileExists(atPath: logPath) { FileManager.default.createFile(atPath: logPath, contents: nil) }
+        if let log = FileHandle(forWritingAtPath: logPath) {
+            log.seekToEndOfFile()
+            log.write("== \(Date()) $ \(command)\n".data(using: .utf8)!)
+            p.standardOutput = log
+            p.standardError = log
+        }
+        p.standardInput = FileHandle.nullDevice
+        do { try p.run() } catch {
+            Notifier.shared.post(summary: "Couldn't run command", body: "\(command): \(error.localizedDescription)", urgency: .critical)
+        }
+    }
+
     static func dispatch(_ args: [String], cwd: String?, wm: WindowManager) -> Reply {
         guard let name = args.first else { return .error("usage: mlctl dispatch <dispatcher> [arg] (see mlctl help)", status: 2) }
         let rest = Array(args.dropFirst())
@@ -197,13 +246,17 @@ enum Control {
         case "exec":
             guard !arg.isEmpty else { return .error("usage: mlctl dispatch exec <command…>", status: 2) }
             wm.openTerminal(in: cwd, command: arg)
+        case "run":
+            guard !arg.isEmpty else { return .error("usage: mlctl dispatch run <command…>", status: 2) }
+            runInBackground(arg, cwd: cwd)
         case "launch":
-            guard let id = rest.first, AppRegistry.app(id) != nil else {
+            let parts = arg.split(separator: " ", maxSplits: 1).map(String.init)
+            guard let id = parts.first, AppRegistry.app(id) != nil else {
                 return .error("mlctl: unknown app '\(arg)' (see mlctl apps)", status: 2)
             }
-            if id == "browser", rest.count > 1 { wm.openURL(rest[1]) }
-            else if id == "terminal" { wm.openTerminal(in: cwd) }
-            else { wm.launch(id) }
+            let extra = parts.count > 1 ? parts[1] : nil
+            if id == "terminal" { wm.openTerminal(in: cwd, command: extra) }
+            else { wm.launch(id, argument: extra) }
         case "workspace":
             if arg.hasPrefix("+") || arg.hasPrefix("-") {
                 guard let d = Int(arg) else { return badArg }

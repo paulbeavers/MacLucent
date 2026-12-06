@@ -96,6 +96,19 @@ final class SettingsApp: NSObject, TileApp {
         bind(clearButton) { BrowsingData.presentClearDialog() }
         row("Browsing data", note: "Cookies, cache and history of the browser tiles", control: clearButton, controlWidth: 90)
 
+        header("Config file", "~/.config/maclucent/maclucent.conf — keybindings, startup commands, window rules, env")
+        let editButton = NSButton(title: "Edit…", target: nil, action: nil)
+        editButton.bezelStyle = .rounded
+        editButton.isEnabled = UserConfig.path != nil
+        bind(editButton) {
+            guard let path = UserConfig.path, let wm = (NSApp.delegate as? AppDelegate)?.manager else { return }
+            let dir = (path as NSString).deletingLastPathComponent
+            let file = LucentTerminalView.shellQuoted((path as NSString).lastPathComponent)
+            wm.openTerminal(in: dir, command: "${EDITOR:-nano} \(file)")
+        }
+        let configNote = UserConfig.path == nil ? "Not used in test runs" : UserConfig.shared.summary
+        row("maclucent.conf", note: configNote, control: editButton, controlWidth: 90)
+
         header("Wallpaper", nil)
         wallpaperRow()
 

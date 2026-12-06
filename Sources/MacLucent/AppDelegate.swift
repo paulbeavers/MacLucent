@@ -91,11 +91,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if !manager.restoreSession() {
             manager.launch("terminal")
         }
+        // maclucent.conf: bindings, rules and env are read here; startup lines run once.
+        let configErrors = UserConfig.shared.load()
+        if !configErrors.isEmpty { Self.reportConfigProblems(configErrors) }
+        UserConfig.shared.runStartup(wm: manager)
+        UserConfig.shared.startWatching { errors in
+            if errors.isEmpty {
+                Notifier.shared.post(summary: "maclucent.conf reloaded", body: UserConfig.shared.summary,
+                                     urgency: .low, timeout: 2.5)
+            } else {
+                Self.reportConfigProblems(errors)
+            }
+        }
         // Autosave so a crash or force-quit loses at most a few seconds of layout.
         sessionTimer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.manager.saveSession() }
         }
         runDebugArguments()
+    }
+
+    static func reportConfigProblems(_ errors: [String]) {
+        let shown = errors.prefix(6).joined(separator: "\n") + (errors.count > 6 ? "\n… (mlctl reload lists all)" : "")
+        Notifier.shared.post(summary: "maclucent.conf: \(errors.count) problem\(errors.count == 1 ? "" : "s")",
+                             body: shown, urgency: .critical)
     }
 
     /// `mlctl`'s socket. Scripted test runs get their own socket but don't take over

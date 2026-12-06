@@ -43,6 +43,7 @@ open build/MacLucent.app          # native full screen (own Space); --windowed /
 | `Core/Config.swift` | All settings (hyprland.conf-like), persistence to `~/.config/maclucent/settings.json`, legacy-folder migration |
 | `Core/Session.swift` | Session save/restore (`session.json`), app-agnostic |
 | `Core/ControlServer.swift`, `Core/Control.swift` | Control socket (`<user temp>/maclucent/<pid>.sock`, `default.sock` link for the main instance) and the `mlctl` commands/dispatchers |
+| `Core/UserConfig.swift` | `maclucent.conf` (hyprland.conf-style): bind / exec-once / launch-once / run-once / windowrule / env / source / `$vars`; parser, file watcher, template |
 | `UI/Notifications.swift` | `Notifier` + toast stack (notify-send, OSC 9/777); timeouts count only while the app is active |
 | `Sources/mlctl/` | Separate Foundation-only target; busybox-style also `xdg-open`, `notify-send`, `wl-copy`, `wl-paste` (links in `Contents/Resources/bin`, appended to PATH by the bash startup file) |
 | `Core/BundledFonts.swift` | Registers fonts in `Resources/Fonts` for the process |
@@ -224,6 +225,15 @@ Don't add per-app `switch` statements elsewhere. App shortcuts must not clash wi
 - **OSC 9 is shared with ConEmu**: payloads starting with a number (`9;4;…` progress, `9;9;cwd`)
   aren't notifications. `LucentTerminalView` registers its own OSC 9 handler, so it re-parses `9;4`
   and calls SwiftTerm's public `progressReport` to keep the progress bar.
+- **`maclucent.conf` never sets what Settings sets** (user: "make sure the config screen continues to
+  work"). It covers bindings, startup, window rules and env only; `general { … }` sections and
+  appearance keys are reported as errors pointing to Settings, so the two never fight over a value.
+  User binds are checked first in `WindowManager.handleKey` (they can override built-ins) and must
+  include a non-Shift modifier unless the key is F1–F12. All new tiles go through
+  `WindowManager.openNew` so window rules / `[workspace N silent]` apply in one place (session
+  restore doesn't use it). The watcher watches the folder *and* the file (in-place saves like nano or
+  `>>` only touch the file) and re-arms the file watch after each change. Test runs read only
+  `ML_CONFIG_FILE` — never the user's file (its exec-once would start their dev servers).
 - Test instances (`ML_BACKGROUND`/`--snapshot`) get their own socket but never touch `default.sock`.
   Drive them with `MACLUCENT_SOCKET=<dir>/<pid>.sock …/Resources/bin/mlctl`. Don't run
   `wl-copy` in tests — it writes the user's real clipboard.

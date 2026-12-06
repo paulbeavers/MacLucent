@@ -64,7 +64,9 @@ final class WindowManager {
 
     // MARK: - Opening and closing
 
-    func launch(_ id: String) {
+    /// Opens an app from the registry. `argument`: a URL for the browser, a command for the
+    /// terminal. `workspace`/`silent` place it (else maclucent.conf's window rules, else here).
+    func launch(_ id: String, argument: String? = nil, cwd: String? = nil, workspace: Int? = nil, silent: Bool = false) {
         guard let d = AppRegistry.app(id) else { return }
         if let action = d.action {
             action(self)
@@ -74,8 +76,41 @@ final class WindowManager {
             focus(existing)
             return
         }
-        guard let make = d.make else { return }
-        open(make(self)).appID = id
+        if id == "terminal", cwd != nil || argument != nil {
+            openTerminal(in: cwd, command: argument, workspace: workspace, silent: silent)
+            return
+        }
+        let app: TileApp
+        if id == "browser", let url = argument {
+            app = BrowserApp(manager: self, url: url)
+        } else {
+            guard let make = d.make else { return }
+            app = make(self)
+        }
+        openNew(app, appID: id, workspace: workspace, silent: silent)
+    }
+
+    /// Every newly launched tile comes through here, so window rules apply in one place.
+    /// `silent`: open on that workspace without switching to it.
+    @discardableResult
+    func openNew(_ app: TileApp, appID: String, workspace: Int? = nil, silent: Bool = false) -> TileWindow {
+        let rule = UserConfig.shared.rule(for: appID)
+        let index = workspace ?? rule?.workspace
+        let quiet = workspace != nil ? silent : (rule?.silent ?? false)
+        let target = index.flatMap { i in workspaces.first { $0.index == i } } ?? current
+        if target !== current && !quiet { switchTo(target.index) }
+        let w = open(app, on: target, activate: target === current)
+        w.appID = appID
+        return w
+    }
+
+    /// Runs a maclucent.conf binding (an `mlctl dispatch` dispatcher).
+    func run(_ bind: UserConfig.Bind) {
+        let reply = Control.dispatch([bind.dispatcher, bind.args], cwd: focusedTerminalDirectory, wm: self)
+        if reply.status != 0 {
+            Notifier.shared.post(summary: "maclucent.conf: \(bind.written)", body: reply.stderr.trimmingCharacters(in: .whitespacesAndNewlines),
+                                 urgency: .critical)
+        }
     }
 
     /// A window for `app`, wired to the manager (title updates, self-close).
@@ -118,7 +153,7 @@ final class WindowManager {
     }
 
     @discardableResult
-    func open(_ app: TileApp, on ws: Workspace? = nil) -> TileWindow {
+    func open(_ app: TileApp, on ws: Workspace? = nil, activate: Bool = true) -> TileWindow {
         let ws = ws ?? current
         let w = makeTile(app)
         desktop.layoutSubtreeIfNeeded()
@@ -129,7 +164,14 @@ final class WindowManager {
         ws.view.addSubview(w)
         if ws.mode == .floating { w.floatFrame = defaultFloatFrame(in: ws) }
         relayout(ws, animated: true, appearing: w)
-        focus(w)
+        if activate {
+            focus(w)
+        } else {
+            // On a workspace that isn't shown: it becomes that workspace's focused window.
+            w.isActive = false
+            ws.noteFocused(w)
+            updateBar()
+        }
         return w
     }
 
@@ -644,6 +686,12 @@ final class WindowManager {
             return false
         }
 
+        // maclucent.conf bindings come first, so they can replace MacLucent's own.
+        if let bind = UserConfig.shared.binding(for: e) {
+            run(bind)
+            return true
+        }
+
         // Shortcuts without the MacLucent modifier (e.g. ⌃Tab for browser tabs, or ⌘ shortcuts
         // when the modifier is ⌥) go straight to the focused app.
         guard flags.contains(mod) else { return current.focused?.app.handleKey(e) ?? false }
@@ -692,13 +740,13 @@ final class WindowManager {
             browser.newTab(url: url)
             focus(tile)
         } else {
-            open(BrowserApp(manager: self, url: url)).appID = "browser"
+            openNew(BrowserApp(manager: self, url: url), appID: "browser")
         }
     }
 
     /// Open a terminal tile in `directory` (home if nil).
-    func openTerminal(in directory: String?, command: String? = nil) {
-        open(TerminalApp(directory: directory, command: command)).appID = "terminal"
+    func openTerminal(in directory: String?, command: String? = nil, workspace: Int? = nil, silent: Bool = false) {
+        openNew(TerminalApp(directory: directory, command: command), appID: "terminal", workspace: workspace, silent: silent)
     }
 
     func showThemePicker() {
