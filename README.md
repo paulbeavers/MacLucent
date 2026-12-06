@@ -122,7 +122,7 @@ dimmed, a `•` on folders that contain changes, and the branch (with ↑/↓ ah
 It updates live as files change. It opens in the focused terminal's folder; `xdg-open <folder>` and
 `mlctl dispatch launch files <folder>` open one anywhere.
 
-- **Enter** / double-click: go into a folder; open a text file in `$VISUAL`/`$EDITOR` (nano if unset —
+- **Enter** / double-click: go into a folder; open Markdown in the viewer (below) and other text files in `$VISUAL`/`$EDITOR` (nano if unset —
   set it with `env = EDITOR, nvim` in maclucent.conf) in a terminal tile; other files like `xdg-open`
   (web pages, SVG and PDF in a browser tile, the rest in their Mac app). ⇧ Enter: default app.
 - **⌫** enclosing folder · **→ / ←** expand/collapse in place · click the breadcrumbs to jump
@@ -134,6 +134,19 @@ It updates live as files change. It opens in the focused terminal's folder; `xdg
   (relative) path, new file/folder, rename, duplicate, trash
 
 The folder, hidden-files toggle and expanded folders come back with session restore.
+
+### Markdown viewer
+
+`xdg-open README.md` in a terminal, Enter on a `.md` file in Files, or `mlctl launch markdown <file>`
+opens a Markdown file rendered GitHub-style in the theme's colours: headings, tables, task lists, code
+blocks, images, links and `> [!NOTE]` callouts. From the launcher it opens the current project's README.
+
+- It **re-renders live** when the file changes (keeping its place), so it works as a preview next to
+  your editor
+- Links to other Markdown files open in the same tile (**⌫** or **⌘ [** goes back, **⌘ ]** forward);
+  web links open in a browser tile, other files like `xdg-open`
+- **e** opens the file in `$EDITOR` in a terminal tile · **g** / **G** top/bottom · **j** / **k** scroll
+- The open file comes back with session restore
 
 ### Claude
 
@@ -173,7 +186,7 @@ MacLucent's terminals have a few Linux commands on `PATH` (from `MacLucent.app/C
   (a terminal tile running it, in the current folder), `dispatch launch browser http://localhost:3000`,
   `movefocus l`, `movetoworkspace 2`, `killactive`, `fullscreen`, `togglefloating`, …;
   `clients`, `workspaces`, `activewindow` (`-j` for JSON). `mlctl help` lists everything.
-- **`xdg-open`**: URLs and HTML/PDF/SVG files open in a browser tile, folders in a Files tile, other files in
+- **`xdg-open`**: URLs and HTML/PDF/SVG files open in a browser tile, Markdown in the viewer, folders in a Files tile, other files in
   their Mac app.
 - **`notify-send`** (`-u low|normal|critical`, `-t ms`, `-a app`): a notification in MacLucent's top-right
   corner; click it to jump to the terminal it came from. Programs can also notify with the escape

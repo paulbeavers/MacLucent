@@ -12,7 +12,7 @@ enum Control {
     usage: mlctl [-j] <command> [args…]
 
     commands:
-      open <url | file>            open a URL in a browser tile; files in their app (also: xdg-open)
+      open <url | file>            open a URL in a browser tile; Markdown in the viewer; files in their app (also: xdg-open)
       notify [options] <summary> [body]
                                    show a notification (also: notify-send)
                                    -u, --urgency low|normal|critical   -t, --expire-time <ms>
@@ -32,7 +32,7 @@ enum Control {
     dispatchers:
       exec <command…>              new terminal tile running the command (in the current folder)
       run <command…>               run a command in the background (no tile; log: ~/Library/Logs/MacLucent/run.log)
-      launch <app> [arg]           open an app: terminal [command], browser [url], files [folder], ports, …
+      launch <app> [arg]           open an app: terminal [command], browser [url], files [folder], markdown [file], …
       workspace <n | +n | -n>      switch workspace
       movetoworkspace <n>          move the focused window to workspace n
       movefocus <l|r|u|d>          move focus
@@ -126,6 +126,10 @@ enum Control {
         }
         if isDir.boolValue, !NSWorkspace.shared.isFilePackage(atPath: url.path) {
             wm.openNew(FilesApp(manager: wm, path: url.path), appID: "files")
+            return .ok()
+        }
+        if !isDir.boolValue, MarkdownApp.isMarkdown(url) {
+            wm.openNew(MarkdownApp(manager: wm, url: url), appID: "markdown")
             return .ok()
         }
         if !isDir.boolValue, ["html", "htm", "xhtml", "svg", "pdf"].contains(url.pathExtension.lowercased()) {

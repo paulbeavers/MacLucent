@@ -125,6 +125,20 @@ enum AppRegistry {
                           FilesApp(manager: wm, path: s["path"]?.string, showHidden: s["hidden"]?.bool ?? false,
                                    expanded: s["expanded"]?.array?.compactMap(\.string) ?? [])
                       }),
+        AppDescriptor(id: "markdown", name: "Markdown", symbolName: "doc.richtext",
+                      make: { wm in MarkdownApp(manager: wm, url: MarkdownApp.readme(in: wm.focusedProjectDirectory)) },
+                      open: { wm, file, cwd in
+                          let base = cwd ?? wm.focusedProjectDirectory ?? NSHomeDirectory()
+                          guard let file else { return MarkdownApp(manager: wm, url: MarkdownApp.readme(in: base)) }
+                          let e = (file as NSString).expandingTildeInPath
+                          let path = e.hasPrefix("/") ? e : (base as NSString).appendingPathComponent(e)
+                          var isDir: ObjCBool = false
+                          if FileManager.default.fileExists(atPath: path, isDirectory: &isDir), isDir.boolValue {
+                              return MarkdownApp(manager: wm, url: MarkdownApp.readme(in: path))
+                          }
+                          return MarkdownApp(manager: wm, url: URL(fileURLWithPath: path))
+                      },
+                      restore: { wm, s in MarkdownApp(manager: wm, url: s["path"]?.string.map { URL(fileURLWithPath: $0) }) }),
         AppDescriptor(id: "claude", name: "Claude", symbolName: "sparkles", shortcut: .key("G"),
                       make: { wm in ClaudeApp(manager: wm, cwd: wm.focusedProjectDirectory) },
                       open: { wm, folder, cwd in

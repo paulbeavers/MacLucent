@@ -355,9 +355,14 @@ final class FilesApp: NSObject, TileApp {
         open(n)
     }
 
-    /// Folders become the root; text files open in the editor; the rest like `xdg-open`.
+    /// Folders become the root; Markdown opens in the viewer, other text files in the editor;
+    /// the rest like `xdg-open`.
     func open(_ n: FileNode) {
         if n.isFolder { setRoot(n.url.path); return }
+        if MarkdownApp.isMarkdown(n.url), let wm = manager {
+            wm.openNew(MarkdownApp(manager: wm, url: n.url), appID: "markdown")
+            return
+        }
         if Self.isTextFile(n.url) { edit(n) } else { openDefault(n) }
     }
 

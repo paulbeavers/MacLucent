@@ -55,6 +55,7 @@ open build/MacLucent.app          # native full screen (own Space); --windowed /
 | `Apps/ScratchpadApp.swift`, `Apps/NotesStore.swift` | Scratchpad: Markdown notes as files in `~/.config/maclucent/notes` (`MarkdownStyler`, click-to-toggle tasks) |
 | `Apps/ClaudeApp.swift`, `Apps/ClaudeSession.swift` | Claude tile: chat UI (`ChatEntry`, `ChatInputView`, permission bar) over `ClaudeProcess` (Claude Code in stream-json mode), `ClaudeCLI` detection, `ClaudeHistory` (resume), `ChatMarkdown` |
 | `Apps/FilesApp.swift` | Files: NSOutlineView folder tree (`FileNode`), `GitStatus` (porcelain), FSEvents live updates, Quick Look, `PathBar` breadcrumbs |
+| `Apps/MarkdownApp.swift`, `Apps/MarkdownHTML.swift` | Markdown viewer: WKWebView over the `mlmd:` scheme handler, live reload; own GFM → HTML converter |
 | `Apps/PortsApp.swift`, `Apps/PortScanner.swift` | Ports: listening TCP sockets via libproc (`isDev` filter), open/terminal/stop actions |
 | `Apps/ContainersApp.swift`, `Apps/DockerClient.swift` | Containers (Docker containers + images); Docker Engine API client over the Unix socket |
 | `VM/VMLibrary.swift` | VMs on disk (`VMConfig`, `CloudImage` catalogue), image download/unpack, APFS-clone disks, cloud-init seed ISO, IP lookup in dhcpd_leases |
@@ -228,6 +229,17 @@ Don't add per-app `switch` statements elsewhere. App shortcuts must not clash wi
   app.submit()`, answer prompts with `app.handleKey("1")`); it spends the user's Claude usage, so
   keep tests small. Background windows aren't active, so "finished"/"needs your OK" notifications
   fire in tests.
+- **Markdown viewer** (`markdown`, no shortcut; user asked for "an MD file viewer that can be launched
+  from terminal or files"). `xdg-open *.md`, Enter in Files (right-click → Open in Editor still edits)
+  and `mlctl launch markdown [file|folder]` open it; the launcher opens the focused project's README.
+  `MarkdownHTML` is our own GFM converter (no dependency; check changes with a `swiftc` CLI of that
+  file + a main). Pages and their images are served by `MarkdownSchemeHandler` as
+  `mlmd://file/<path>` so relative links/images resolve; `.md` links stay in the tile (WebKit's own
+  back/forward list), web links go to the browser tile. Page JavaScript is off and the data store is
+  non-persistent (never the browser's cookies); live reload and theme changes go through
+  `evaluateJavaScript` (replaces `#content`'s innerHTML, so the scroll position stays). The file
+  watch is re-armed after every event — atomic saves (vim, VS Code) replace the inode.
+  `--snapshot` can't capture WKWebView content (out of process): test with `takeSnapshot`.
 - **Containers app** (`Mod+O`; Mod+C would be Copy with ⌘, Mod+K is the terminal's clear).
   Talks to the Docker Engine API directly over the daemon's Unix socket (`DockerClient`: own
   HTTP/1.1 + chunked decoding, since URLSession can't reach a socket file) — no `docker ps`
@@ -340,8 +352,8 @@ Logs go to `~/Library/Logs/MacLucent/`.
 - **Containers, next ideas**: volumes/networks, `docker system df` + prune, Compose up/down per
   project (CLI in a terminal tile), Ports showing the container behind `com.docker.backend`,
   managing Docker inside a MacLucent VM over SSH.
-- **App ideas discussed** (Ports, Scratchpad, Machines, Containers, Files and Claude are done): Projects
-  (per-project workspace layouts), Git status/diff, Markdown/HTML live preview,
+- **App ideas discussed** (Ports, Scratchpad, Machines, Containers, Files, Claude and the Markdown viewer are done): Projects
+  (per-project workspace layouts), Git status/diff,
   Dev toolbox (JSON/Base64/JWT/regex), clipboard history, HTTP client.
 - Browser can't embed real Safari (SFSafariViewController is iOS-only) or Firefox (no Gecko
   embedding on macOS); CEF (Chromium) would be possible but heavy.
