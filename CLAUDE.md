@@ -110,6 +110,14 @@ Don't add per-app `switch` statements elsewhere. App shortcuts must not clash wi
   when ⌥ isn't the modifier) selects even when a program has mouse reporting on — SwiftTerm's
   mouse handlers are `public`, not `open`, so a local monitor turns `allowMouseReporting` off
   for that gesture. Right-click menu: Copy / Paste / Select All.
+- **Scroll wheel in full-screen programs is MacLucent's** (`LucentTerminalView.handleWheel`, local
+  `.scrollWheel` monitor — SwiftTerm's `scrollWheel` is `public`, not `open`). SwiftTerm 1.10.1 only
+  scrolls its own scrollback, so the alternate screen didn't scroll at all — Claude Code (it runs on
+  the alternate screen with SGR mouse reporting `?1000/1002/1003/1006` and scrolls its transcript on
+  wheel buttons 64/65) and vim `mouse=a`, htop, less, man. Mouse reporting on → wheel events to the
+  program (`encodeButton`/`sendEvent`); alternate screen without it → ↑/↓ keys (xterm alternate
+  scroll); normal screen or Shift+scroll → SwiftTerm's scrollback. Trackpad deltas are accumulated
+  per cell height.
 - **macOS window restoration is off** (`ApplePersistenceIgnoreState`, `isRestorable = false`):
   MacLucent restores its own session, and after a crash macOS otherwise blocks the next launch with
   a modal "reopen windows?" alert (it froze a test instance on the user's screen).

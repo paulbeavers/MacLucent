@@ -38,6 +38,7 @@ final class TerminalApp: NSObject, TileApp, LocalProcessTerminalViewDelegate {
         terminal.processDelegate = self
         terminal.optionAsMetaKey = true
         LucentTerminalView.installSelectionOverride()
+        LucentTerminalView.installWheelOverride()
         terminal.installNotificationHandlers()
         terminal.onNotify = { [weak self] title, body in
             guard let self else { return }

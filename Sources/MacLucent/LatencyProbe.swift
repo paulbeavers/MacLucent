@@ -137,6 +137,61 @@ final class LucentTerminalView: LocalProcessTerminalView {
         return Terminal.ProgressReport(state: state, progress: state == .remove ? nil : progress)
     }
 
+    // MARK: Scroll wheel / trackpad for full-screen programs
+    //
+    // SwiftTerm 1.10.1's scrollWheel only moves its own scrollback. Programs on the alternate
+    // screen have none, so scrolling did nothing in Claude Code (alternate screen + SGR mouse
+    // reporting: it scrolls its transcript on wheel events), vim `mouse=a`, htop, less, man.
+    // Like other terminals: with mouse reporting on, wheel events go to the program as buttons
+    // 64/65; on the alternate screen without it, they become ↑/↓ keys (xterm's "alternate scroll").
+    // Shift+scroll and the normal screen keep SwiftTerm's scrollback scrolling. scrollWheel is
+    // `public`, not `open`, so a local monitor does this.
+
+    private var wheelAccumulator: CGFloat = 0
+    private static var wheelMonitor: Any?
+
+    static func installWheelOverride() {
+        guard wheelMonitor == nil else { return }
+        wheelMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { e in
+            guard let content = e.window?.contentView,
+                  let hit = content.hitTest(content.convert(e.locationInWindow, from: nil)),
+                  let t = sequence(first: hit, next: { $0.superview }).lazy.compactMap({ $0 as? LucentTerminalView }).first
+            else { return e }
+            return t.handleWheel(e) ? nil : e
+        }
+    }
+
+    /// True when the event was sent to the program (and must not reach SwiftTerm).
+    func handleWheel(_ e: NSEvent) -> Bool {
+        let term = getTerminal()
+        let reporting = allowMouseReporting && term.mouseMode != .off
+        guard reporting || term.isCurrentBufferAlternate,
+              !e.modifierFlags.contains(.shift), term.rows > 0, term.cols > 0 else { return false }
+        let cellHeight = bounds.height / CGFloat(term.rows)
+        // Trackpads report points; mouse wheels report lines (one per notch).
+        let delta = e.hasPreciseScrollingDeltas ? e.scrollingDeltaY / max(cellHeight, 1) : e.scrollingDeltaY
+        if delta == 0 { return true }
+        if (delta > 0) != (wheelAccumulator > 0) && wheelAccumulator != 0 { wheelAccumulator = 0 } // turned around
+        wheelAccumulator += delta
+        let lines = Int(wheelAccumulator) // toward zero
+        wheelAccumulator -= CGFloat(lines)
+        guard lines != 0 else { return true }
+        let count = min(abs(lines), 20)
+        if reporting {
+            let p = convert(e.locationInWindow, from: nil)
+            let col = min(max(0, Int(p.x / (bounds.width / CGFloat(term.cols)))), term.cols - 1)
+            let row = min(max(0, Int((bounds.height - p.y) / cellHeight)), term.rows - 1)
+            let flags = term.encodeButton(button: lines > 0 ? 4 : 5, release: false, shift: false,
+                                          meta: e.modifierFlags.contains(.option),
+                                          control: e.modifierFlags.contains(.control))
+            for _ in 0..<count { term.sendEvent(buttonFlags: flags, x: col, y: row) }
+        } else {
+            let key = term.applicationCursor ? (lines > 0 ? "\u{1B}OA" : "\u{1B}OB") : (lines > 0 ? "\u{1B}[A" : "\u{1B}[B")
+            send(txt: String(repeating: key, count: count))
+        }
+        return true
+    }
+
     // MARK: Selecting while a program captures the mouse
     //
     // Programs with mouse reporting on (vim `mouse=a`, htop, tmux, less --mouse) receive every
