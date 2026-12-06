@@ -152,6 +152,10 @@ final class TerminalApp: NSObject, TileApp, LocalProcessTerminalViewDelegate {
         t.nativeForegroundColor = p.text
         // Same translucent color as the container's tint, so the padding and text area match.
         t.nativeBackgroundColor = p.base.withAlphaComponent(c.terminalOpacity)
+        // SwiftTerm 1.10.1 paints its layer with the system text background (opaque black) once at
+        // setup and never updates it, so the wallpaper never showed through at any opacity — the
+        // setting only changed the shade. Its draw already fills with nativeBackgroundColor.
+        t.layer?.backgroundColor = nil
         t.caretColor = p.rosewater
         t.selectedTextBackgroundColor = p.rosewater.withAlphaComponent(0.35)
     }

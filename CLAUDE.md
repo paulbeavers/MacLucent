@@ -126,6 +126,10 @@ Don't add per-app `switch` statements elsewhere. App shortcuts must not clash wi
   MacLucent restores its own session, and after a crash macOS otherwise blocks the next launch with
   a modal "reopen windows?" alert (it froze a test instance on the user's screen).
 - **Terminal scroller hidden**; terminal tint only fills the padding ring (no double alpha).
+- **Terminal opacity needs `layer.backgroundColor = nil`** (in `TerminalApp.applyTheme(to:)`): SwiftTerm
+  1.10.1 sets its layer to the system text background (opaque black) once at setup and never updates
+  it, so the wallpaper never showed through — the opacity slider only changed the shade of grey
+  (user report). Its `draw` already fills with the translucent `nativeBackgroundColor`.
 - **Split borders are dragged in `WindowManager`'s local event monitor** (`beginSplitDrag` /
   `continueSplitDrag`), not by `WorkspaceView`'s mouseDown: AppKit's routing to the view behind the
   tiles stopped delivering those drags (user: "any horizontal resize does not work — it used to").
