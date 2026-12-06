@@ -32,7 +32,7 @@ enum Control {
     dispatchers:
       exec <command…>              new terminal tile running the command (in the current folder)
       run <command…>               run a command in the background (no tile; log: ~/Library/Logs/MacLucent/run.log)
-      launch <app> [arg]           open an app: terminal [command], browser [url], scratchpad, ports, …
+      launch <app> [arg]           open an app: terminal [command], browser [url], files [folder], ports, …
       workspace <n | +n | -n>      switch workspace
       movetoworkspace <n>          move the focused window to workspace n
       movefocus <l|r|u|d>          move focus
@@ -115,12 +115,16 @@ enum Control {
         return .error("xdg-open: no such file or URL: \(target)", status: 2)
     }
 
-    /// Web pages and things WebKit shows well open in a browser tile; folders in Finder; the rest
-    /// in their default Mac app.
+    /// Web pages and things WebKit shows well open in a browser tile; folders in a Files tile; the
+    /// rest in their default Mac app.
     private static func openFile(_ url: URL, wm: WindowManager) -> Reply {
         var isDir: ObjCBool = false
         guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) else {
             return .error("xdg-open: no such file: \(url.path)", status: 2)
+        }
+        if isDir.boolValue, !NSWorkspace.shared.isFilePackage(atPath: url.path) {
+            wm.openNew(FilesApp(manager: wm, path: url.path), appID: "files")
+            return .ok()
         }
         if !isDir.boolValue, ["html", "htm", "xhtml", "svg", "pdf"].contains(url.pathExtension.lowercased()) {
             wm.openURL(url.absoluteString)
@@ -254,9 +258,7 @@ enum Control {
             guard let id = parts.first, AppRegistry.app(id) != nil else {
                 return .error("mlctl: unknown app '\(arg)' (see mlctl apps)", status: 2)
             }
-            let extra = parts.count > 1 ? parts[1] : nil
-            if id == "terminal" { wm.openTerminal(in: cwd, command: extra) }
-            else { wm.launch(id, argument: extra) }
+            wm.launch(id, argument: parts.count > 1 ? parts[1] : nil, cwd: cwd)
         case "workspace":
             if arg.hasPrefix("+") || arg.hasPrefix("-") {
                 guard let d = Int(arg) else { return badArg }

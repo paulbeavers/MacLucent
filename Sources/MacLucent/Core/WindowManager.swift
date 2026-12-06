@@ -65,7 +65,7 @@ final class WindowManager {
     // MARK: - Opening and closing
 
     /// Opens an app from the registry. `argument`: a URL for the browser, a command for the
-    /// terminal. `workspace`/`silent` place it (else maclucent.conf's window rules, else here).
+    /// terminal, a folder for Files (see `AppDescriptor.open`). `workspace`/`silent` place it (else maclucent.conf's window rules, else here).
     func launch(_ id: String, argument: String? = nil, cwd: String? = nil, workspace: Int? = nil, silent: Bool = false) {
         guard let d = AppRegistry.app(id) else { return }
         if let action = d.action {
@@ -76,13 +76,9 @@ final class WindowManager {
             focus(existing)
             return
         }
-        if id == "terminal", cwd != nil || argument != nil {
-            openTerminal(in: cwd, command: argument, workspace: workspace, silent: silent)
-            return
-        }
         let app: TileApp
-        if id == "browser", let url = argument {
-            app = BrowserApp(manager: self, url: url)
+        if argument != nil || cwd != nil, let open = d.open {
+            app = open(self, argument, cwd)
         } else {
             guard let make = d.make else { return }
             app = make(self)

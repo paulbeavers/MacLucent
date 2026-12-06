@@ -36,6 +36,7 @@ claims (e.g. ⌥B, ⌥F, ⌥D) no longer reach the shell.
 | ⌘ D | App launcher |
 | ⌘ , | Settings |
 | ⌘ I | Stats |
+| ⌘ E | Files (opens in the focused terminal's directory) |
 | ⌘ W | Close window |
 | ⌘ ← ↑ ↓ → | Move focus |
 | ⌘ ⇧ ← ↑ ↓ → | Swap window with neighbour (floating: move it) |
@@ -82,6 +83,7 @@ Sources/MacLucent/
     TerminalApp.swift   SwiftTerm terminal running bash
     StatsApp.swift      live stats dashboard (SystemStats.swift samples the numbers)
     BrowserApp.swift    tabbed WKWebView browser with address bar
+    FilesApp.swift      folder tree with git status, Quick Look, live updates
   UI/
     DesktopView.swift   wallpaper, stage, overlay host
     BarView.swift       waybar-style top bar
@@ -111,6 +113,27 @@ as you type and are plain `.md` files in `~/.config/maclucent/notes/`, so any ed
 use them. **New note** (or ⌘ ⇧ N inside the Scratchpad); hover a note to move it to the Trash.
 The open note comes back with session restore.
 
+### Files
+
+⌘ E (or launcher → **Files**) is a folder tree for code: folders first, size and age, file-type icons,
+and **git status** — modified files in yellow (`M`), untracked/added in green (`U`/`A`), ignored ones
+dimmed, a `•` on folders that contain changes, and the branch (with ↑/↓ ahead/behind) in the bar.
+It updates live as files change. It opens in the focused terminal's folder; `xdg-open <folder>` and
+`mlctl dispatch launch files <folder>` open one anywhere.
+
+- **Enter** / double-click: go into a folder; open a text file in `$VISUAL`/`$EDITOR` (nano if unset —
+  set it with `env = EDITOR, nvim` in maclucent.conf) in a terminal tile; other files like `xdg-open`
+  (web pages, SVG and PDF in a browser tile, the rest in their Mac app). ⇧ Enter: default app.
+- **⌫** enclosing folder · **→ / ←** expand/collapse in place · click the breadcrumbs to jump
+- **Space** Quick Look · **F2** rename · **⌘ ⌫** or **⌦** move to the Trash · **⌘ ⇧ N** new folder ·
+  **⌃ H** show hidden files
+- **⌘ C** copies the selected files (paste into a terminal for quoted paths), **⌘ V** pastes copies
+  into the selected folder; drag files out to other apps or in from Finder (⌥ copies)
+- Right-click: open in editor / default app, Quick Look, terminal here, reveal in Finder, copy
+  (relative) path, new file/folder, rename, duplicate, trash
+
+The folder, hidden-files toggle and expanded folders come back with session restore.
+
 ### Ports
 
 ⌘ P (or launcher → **Ports**) lists what's listening on TCP ports — dev servers, databases, local
@@ -130,7 +153,7 @@ MacLucent's terminals have a few Linux commands on `PATH` (from `MacLucent.app/C
   (a terminal tile running it, in the current folder), `dispatch launch browser http://localhost:3000`,
   `movefocus l`, `movetoworkspace 2`, `killactive`, `fullscreen`, `togglefloating`, …;
   `clients`, `workspaces`, `activewindow` (`-j` for JSON). `mlctl help` lists everything.
-- **`xdg-open`**: URLs and HTML/PDF/SVG files open in a browser tile, folders in Finder, other files in
+- **`xdg-open`**: URLs and HTML/PDF/SVG files open in a browser tile, folders in a Files tile, other files in
   their Mac app.
 - **`notify-send`** (`-u low|normal|critical`, `-t ms`, `-a app`): a notification in MacLucent's top-right
   corner; click it to jump to the terminal it came from. Programs can also notify with the escape

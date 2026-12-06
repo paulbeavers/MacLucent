@@ -53,6 +53,7 @@ open build/MacLucent.app          # native full screen (own Space); --windowed /
 | `Apps/BrowserApp.swift` | Tabbed WKWebView browser (`BrowserTab`, `TabBarView`) |
 | `Apps/SettingsApp.swift`, `Apps/StatsApp.swift`, `Apps/SystemStats.swift` | Settings UI; Stats dashboard + samplers |
 | `Apps/ScratchpadApp.swift`, `Apps/NotesStore.swift` | Scratchpad: Markdown notes as files in `~/.config/maclucent/notes` (`MarkdownStyler`, click-to-toggle tasks) |
+| `Apps/FilesApp.swift` | Files: NSOutlineView folder tree (`FileNode`), `GitStatus` (porcelain), FSEvents live updates, Quick Look, `PathBar` breadcrumbs |
 | `Apps/PortsApp.swift`, `Apps/PortScanner.swift` | Ports: listening TCP sockets via libproc (`isDev` filter), open/terminal/stop actions |
 | `Apps/ContainersApp.swift`, `Apps/DockerClient.swift` | Containers (Docker containers + images); Docker Engine API client over the Unix socket |
 | `VM/VMLibrary.swift` | VMs on disk (`VMConfig`, `CloudImage` catalogue), image download/unpack, APFS-clone disks, cloud-init seed ISO, IP lookup in dhcpd_leases |
@@ -193,6 +194,20 @@ Don't add per-app `switch` statements elsewhere. App shortcuts must not clash wi
     the VMs folder (recreated VMs reuse IPs). Console icon = serial console (no network needed).
   - Measured: boot to logged-in prompt ≈ 6 s; clean shutdown ≈ 3 s (longer during first-boot
     cloud-init).
+- **Files app** (`Mod+E`, Hyprland's usual file-manager key; not single-instance). Enter goes *into*
+  a folder (it becomes the root; ⌫ goes up and reselects it), → expands inline; text files open in
+  `${VISUAL:-${EDITOR:-nano}}` in a terminal tile (`isTextFile`: extension list first — `.ts` is
+  MPEG-TS to UTType — then UTType, then a NUL sniff). Paths are canonicalised with `realpath`
+  (`FilesApp.canonical`): FSEvents and git report `/private/tmp`, and URL's own resolver strips
+  `/private`, so lookups missed. Reloads diff by name and keep `FileNode` objects, which keeps
+  expansion/selection. git runs with `GIT_OPTIONAL_LOCKS=0` — otherwise `status` rewrites the index,
+  whose FSEvent triggers another status (loop); `/usr/bin/git` is used only when developer tools
+  exist (the shim pops an install dialog). When the repo top is above the root, `<top>/.git` is
+  watched too so commits refresh the marks. Trash uses `NSWorkspace.recycle` (no modal). Apps take
+  an argument via `AppDescriptor.open(wm, argument, cwd)` (`mlctl dispatch launch files <dir>`,
+  `launch-once`); `xdg-open <folder>` opens Files instead of Finder. Test with a scratch git repo;
+  background test windows aren't key, so synthetic arrow keys don't reach the outline (call
+  `expandItem` directly); never Quick Look in a background test (panel on the user's screen).
 - **Containers app** (`Mod+O`; Mod+C would be Copy with ⌘, Mod+K is the terminal's clear).
   Talks to the Docker Engine API directly over the daemon's Unix socket (`DockerClient`: own
   HTTP/1.1 + chunked decoding, since URLSession can't reach a socket file) — no `docker ps`
@@ -305,8 +320,8 @@ Logs go to `~/Library/Logs/MacLucent/`.
 - **Containers, next ideas**: volumes/networks, `docker system df` + prune, Compose up/down per
   project (CLI in a terminal tile), Ports showing the container behind `com.docker.backend`,
   managing Docker inside a MacLucent VM over SSH.
-- **App ideas discussed** (Ports, Scratchpad, Machines and Containers are done): Projects
-  (per-project workspace layouts), Git status/diff, Files browser, Markdown/HTML live preview,
+- **App ideas discussed** (Ports, Scratchpad, Machines, Containers and Files are done): Projects
+  (per-project workspace layouts), Git status/diff, Markdown/HTML live preview,
   Dev toolbox (JSON/Base64/JWT/regex), clipboard history, HTTP client.
 - Browser can't embed real Safari (SFSafariViewController is iOS-only) or Firefox (no Gecko
   embedding on macOS); CEF (Chromium) would be possible but heavy.

@@ -75,6 +75,9 @@ struct AppDescriptor {
     var singleInstance = false
     /// Creates the app for a fresh launch. Nil for entries that only run `action`.
     var make: (@MainActor (WindowManager) -> TileApp)? = nil
+    /// Creates the app for `mlctl dispatch launch <id> <argument>` / maclucent.conf, with the
+    /// argument (a URL, command, folder…) and the caller's folder. Defaults to `make`.
+    var open: (@MainActor (WindowManager, _ argument: String?, _ cwd: String?) -> TileApp)? = nil
     /// Recreates the app from its `sessionState`. Defaults to `make`.
     var restore: (@MainActor (WindowManager, JSONValue) -> TileApp)? = nil
     /// For launcher entries that don't create a tile directly.
@@ -94,12 +97,28 @@ enum AppRegistry {
     static var apps: [AppDescriptor] = [
         AppDescriptor(id: "terminal", name: "Terminal", symbolName: "terminal", shortcut: .returnKey,
                       make: { wm in TerminalApp(directory: wm.focusedTerminalDirectory) },
+                      open: { wm, command, cwd in TerminalApp(directory: cwd ?? wm.focusedTerminalDirectory, command: command) },
                       restore: { _, s in TerminalApp(directory: s["directory"]?.string) }),
         AppDescriptor(id: "browser", name: "Browser", symbolName: "globe", shortcut: .key("B"),
                       make: { wm in BrowserApp(manager: wm) },
+                      open: { wm, url, _ in url.map { BrowserApp(manager: wm, url: $0) } ?? BrowserApp(manager: wm) },
                       restore: { wm, s in
                           BrowserApp(manager: wm, urls: s["tabs"]?.array?.compactMap(\.string) ?? [],
                                      activeTab: s["activeTab"]?.int ?? 0)
+                      }),
+        AppDescriptor(id: "files", name: "Files", symbolName: "folder", shortcut: .key("E"),
+                      make: { wm in FilesApp(manager: wm, path: wm.focusedTerminalDirectory) },
+                      open: { wm, folder, cwd in
+                          let base = cwd ?? wm.focusedTerminalDirectory ?? NSHomeDirectory()
+                          let path = folder.map { f -> String in
+                              let e = (f as NSString).expandingTildeInPath
+                              return e.hasPrefix("/") ? e : (base as NSString).appendingPathComponent(e)
+                          }
+                          return FilesApp(manager: wm, path: path ?? base)
+                      },
+                      restore: { wm, s in
+                          FilesApp(manager: wm, path: s["path"]?.string, showHidden: s["hidden"]?.bool ?? false,
+                                   expanded: s["expanded"]?.array?.compactMap(\.string) ?? [])
                       }),
         AppDescriptor(id: "settings", name: "Settings", symbolName: "gearshape", shortcut: .key(","), singleInstance: true,
                       make: { _ in SettingsApp() }),
