@@ -296,7 +296,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         let file = NSMenu(title: "File")
         // One entry per registered app (Settings… lives in the app menu, as on macOS).
-        for d in AppRegistry.apps where d.id != "settings" && (d.make != nil || d.action != nil) {
+        for d in AppRegistry.available where d.id != "settings" && (d.make != nil || d.action != nil) {
             let title = d.singleInstance || d.action != nil ? d.name : "New \(d.name)"
             let i = item(title, #selector(launchFromMenu(_:)), d.shortcut?.keyEquivalent ?? "")
             i.representedObject = d.id

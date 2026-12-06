@@ -82,6 +82,11 @@ struct AppDescriptor {
     var restore: (@MainActor (WindowManager, JSONValue) -> TileApp)? = nil
     /// For launcher entries that don't create a tile directly.
     var action: (@MainActor (WindowManager) -> Void)? = nil
+    /// Whether the app can run on this Mac (e.g. Claude needs Claude Code installed). Unavailable
+    /// apps are left out of the launcher, shortcuts, menus, help and `mlctl apps`.
+    var isAvailable: (@MainActor () -> Bool)? = nil
+
+    var available: Bool { isAvailable?() ?? true }
 
     /// The shortcut as displayed, e.g. "⌘B" (or "⌥B" with the Option modifier).
     var shortcutLabel: String { shortcut.map { Config.shared.modSymbol + $0.label } ?? "" }
@@ -120,6 +125,21 @@ enum AppRegistry {
                           FilesApp(manager: wm, path: s["path"]?.string, showHidden: s["hidden"]?.bool ?? false,
                                    expanded: s["expanded"]?.array?.compactMap(\.string) ?? [])
                       }),
+        AppDescriptor(id: "claude", name: "Claude", symbolName: "sparkles", shortcut: .key("G"),
+                      make: { wm in ClaudeApp(manager: wm, cwd: wm.focusedProjectDirectory) },
+                      open: { wm, folder, cwd in
+                          let base = cwd ?? wm.focusedProjectDirectory ?? NSHomeDirectory()
+                          let path = folder.map { f -> String in
+                              let e = (f as NSString).expandingTildeInPath
+                              return e.hasPrefix("/") ? e : (base as NSString).appendingPathComponent(e)
+                          }
+                          return ClaudeApp(manager: wm, cwd: path ?? base)
+                      },
+                      restore: { wm, s in
+                          ClaudeApp(manager: wm, cwd: s["cwd"]?.string, session: s["session"]?.string,
+                                    model: s["model"]?.string, mode: s["mode"]?.string ?? "default")
+                      },
+                      isAvailable: { ClaudeCLI.isInstalled }),
         AppDescriptor(id: "settings", name: "Settings", symbolName: "gearshape", shortcut: .key(","), singleInstance: true,
                       make: { _ in SettingsApp() }),
         AppDescriptor(id: "stats", name: "Stats", symbolName: "chart.xyaxis.line", shortcut: .key("I"), singleInstance: true,
@@ -139,6 +159,9 @@ enum AppRegistry {
     ]
 
     static func app(_ id: String?) -> AppDescriptor? { id.flatMap { id in apps.first { $0.id == id } } }
+
+    /// The apps that can run on this Mac.
+    static var available: [AppDescriptor] { apps.filter(\.available) }
 }
 
 /// A small JSON value, used for apps' session state.

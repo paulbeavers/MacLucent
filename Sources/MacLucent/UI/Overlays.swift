@@ -170,7 +170,7 @@ final class HelpOverlay: OverlayView {
         tab.tabStops = [NSTextTab(textAlignment: .left, location: 150)]
         tab.lineSpacing = 5
         // App shortcuts come from the registry, then the window-manager bindings.
-        let appRows = AppRegistry.apps.compactMap { d in d.shortcut.map { ("⌘ \($0.label)", "Open \(d.name)") } }
+        let appRows = AppRegistry.available.compactMap { d in d.shortcut.map { ("⌘ \($0.label)", "Open \(d.name)") } }
         for (k, v) in appRows + Self.bindings {
             // ⌘Tab is macOS's app switcher, so workspace cycling only exists with the ⌥ modifier.
             if k.contains("Tab"), k.hasPrefix("⌘"), c.modifierKey == .command { continue }

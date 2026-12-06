@@ -78,7 +78,7 @@ enum Control {
             if json { return .ok(encode(binds.map { ["keys": $0.label, "dispatcher": $0.dispatcher, "args": $0.args] })) }
             return .ok(binds.map { "\($0.label.padding(toLength: 14, withPad: " ", startingAt: 0)) \($0.dispatcher) \($0.args)" }.joined(separator: "\n"))
         case "apps":
-            let apps = AppRegistry.apps.filter { $0.make != nil }
+            let apps = AppRegistry.available.filter { $0.make != nil }
             if json { return .ok(encode(apps.map { ["id": $0.id, "name": $0.name] })) }
             return .ok(apps.map { $0.id.padding(toLength: 12, withPad: " ", startingAt: 0) + $0.name }.joined(separator: "\n"))
         default:

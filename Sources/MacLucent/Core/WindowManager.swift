@@ -68,6 +68,11 @@ final class WindowManager {
     /// terminal, a folder for Files (see `AppDescriptor.open`). `workspace`/`silent` place it (else maclucent.conf's window rules, else here).
     func launch(_ id: String, argument: String? = nil, cwd: String? = nil, workspace: Int? = nil, silent: Bool = false) {
         guard let d = AppRegistry.app(id) else { return }
+        guard d.available else {
+            Notifier.shared.post(summary: "\(d.name) isn't available",
+                                 body: id == "claude" ? "Install Claude Code first: https://claude.com/claude-code" : "")
+            return
+        }
         if let action = d.action {
             action(self)
             return
@@ -218,6 +223,11 @@ final class WindowManager {
 
     var focusedTerminalDirectory: String? {
         (current.focused?.app as? TerminalApp)?.currentDirectory
+    }
+
+    /// The folder the focused tile is about: a terminal's directory or a Files tile's folder.
+    var focusedProjectDirectory: String? {
+        focusedTerminalDirectory ?? (current.focused?.app as? FilesApp)?.root.url.path
     }
 
     // MARK: - Focus
@@ -694,7 +704,7 @@ final class WindowManager {
 
         if flags == mod {
             // App launch shortcuts come from the registry.
-            if let app = AppRegistry.apps.first(where: { $0.shortcut?.matches(e) == true }) {
+            if let app = AppRegistry.available.first(where: { $0.shortcut?.matches(e) == true }) {
                 launch(app.id)
                 return true
             }
@@ -750,7 +760,7 @@ final class WindowManager {
     }
 
     func showLauncher() {
-        let launcher = LauncherOverlay(apps: AppRegistry.apps) { [weak self] d in
+        let launcher = LauncherOverlay(apps: AppRegistry.available) { [weak self] d in
             self?.desktop.dismissOverlay()
             self?.launch(d.id)
         }

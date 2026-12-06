@@ -37,6 +37,7 @@ claims (e.g. ⌥B, ⌥F, ⌥D) no longer reach the shell.
 | ⌘ , | Settings |
 | ⌘ I | Stats |
 | ⌘ E | Files (opens in the focused terminal's directory) |
+| ⌘ G | Claude (only when Claude Code is installed) |
 | ⌘ W | Close window |
 | ⌘ ← ↑ ↓ → | Move focus |
 | ⌘ ⇧ ← ↑ ↓ → | Swap window with neighbour (floating: move it) |
@@ -133,6 +134,25 @@ It updates live as files change. It opens in the focused terminal's folder; `xdg
   (relative) path, new file/folder, rename, duplicate, trash
 
 The folder, hidden-files toggle and expanded folders come back with session restore.
+
+### Claude
+
+⌘ G (or launcher → **Claude**) is a chat with **Claude Code** in a tile — no terminal. It's only
+offered when the `claude` CLI is installed, and uses your own login, `CLAUDE.md`, settings, tools and
+MCP servers. It works in the focused terminal's (or Files tile's) folder; `mlctl dispatch launch
+claude <folder>` opens one anywhere.
+
+- Answers stream in as Markdown. Tool calls show as one line each (the command, file or pattern),
+  with a diff for edits, the start of new files, the todo list, and a short preview of the output.
+- When Claude wants to do something that needs your OK, a bar shows exactly what: **Allow** (1),
+  **Always** — for this kind of action, for the rest of the conversation (2) — or **Deny** (3 / esc).
+- **esc** stops the current turn; ↩ sends, ⇧↩ adds a line. You can send while Claude is working —
+  the message waits for its turn.
+- The header picks the model and what Claude may do without asking (ask before changes / accept
+  edits / plan only / auto); the pencil starts a new conversation.
+- When it finishes or needs you while you're on another workspace or app, you get a notification.
+- Session restore brings the conversation back (Claude Code resumes it; the earlier messages are
+  read from its own session file).
 
 ### Ports
 

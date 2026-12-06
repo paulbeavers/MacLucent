@@ -53,6 +53,7 @@ open build/MacLucent.app          # native full screen (own Space); --windowed /
 | `Apps/BrowserApp.swift` | Tabbed WKWebView browser (`BrowserTab`, `TabBarView`) |
 | `Apps/SettingsApp.swift`, `Apps/StatsApp.swift`, `Apps/SystemStats.swift` | Settings UI; Stats dashboard + samplers |
 | `Apps/ScratchpadApp.swift`, `Apps/NotesStore.swift` | Scratchpad: Markdown notes as files in `~/.config/maclucent/notes` (`MarkdownStyler`, click-to-toggle tasks) |
+| `Apps/ClaudeApp.swift`, `Apps/ClaudeSession.swift` | Claude tile: chat UI (`ChatEntry`, `ChatInputView`, permission bar) over `ClaudeProcess` (Claude Code in stream-json mode), `ClaudeCLI` detection, `ClaudeHistory` (resume), `ChatMarkdown` |
 | `Apps/FilesApp.swift` | Files: NSOutlineView folder tree (`FileNode`), `GitStatus` (porcelain), FSEvents live updates, Quick Look, `PathBar` breadcrumbs |
 | `Apps/PortsApp.swift`, `Apps/PortScanner.swift` | Ports: listening TCP sockets via libproc (`isDev` filter), open/terminal/stop actions |
 | `Apps/ContainersApp.swift`, `Apps/DockerClient.swift` | Containers (Docker containers + images); Docker Engine API client over the Unix socket |
@@ -208,6 +209,25 @@ Don't add per-app `switch` statements elsewhere. App shortcuts must not clash wi
   `launch-once`); `xdg-open <folder>` opens Files instead of Finder. Test with a scratch git repo;
   background test windows aren't key, so synthetic arrow keys don't reach the outline (call
   `expandItem` directly); never Quick Look in a background test (panel on the user's screen).
+- **Claude tile** (`Mod+G`; user asked for "a claude window that does not require the terminal",
+  only when Claude Code is installed → `AppDescriptor.isAvailable`, and `AppRegistry.available` is
+  what the launcher/shortcuts/menu/help/hint/`mlctl apps` list). Runs `claude -p --input-format
+  stream-json --output-format stream-json --verbose --include-partial-messages
+  --permission-prompt-tool stdio` (the Agent SDK's control protocol): permission prompts arrive as
+  `control_request`/`can_use_tool` and are answered with `control_response` `{behavior: allow,
+  updatedInput}` (+ `updatedPermissions` = the request's `permission_suggestions` for "Always") or
+  `{behavior: deny, message}`; esc = `control_request` `interrupt`. Permission mode changes live via
+  `set_permission_mode`; `set_model` got no reply, so a model change restarts the process with
+  `--resume` before the next message. Text streams from `stream_event` deltas; tool calls come from
+  the full `assistant` events, results from `user` events; `parent_tool_use_id` set = subagent
+  traffic (hidden). `AskUserQuestion` is disallowed (no picker; Claude asks in text). The process
+  gets the terminals' environment (mlctl on PATH) minus `CLAUDECODE`/`CLAUDE_CODE_ENTRYPOINT`, and
+  starts on the first message. Restored tiles read earlier messages from
+  `~/.claude/projects/*/<session>.jsonl` (Claude Code's internal format — parse leniently). Test with
+  `--model haiku` in a scratch folder from a `runDebugArguments` hook (`app.input.string = …;
+  app.submit()`, answer prompts with `app.handleKey("1")`); it spends the user's Claude usage, so
+  keep tests small. Background windows aren't active, so "finished"/"needs your OK" notifications
+  fire in tests.
 - **Containers app** (`Mod+O`; Mod+C would be Copy with ⌘, Mod+K is the terminal's clear).
   Talks to the Docker Engine API directly over the daemon's Unix socket (`DockerClient`: own
   HTTP/1.1 + chunked decoding, since URLSession can't reach a socket file) — no `docker ps`
@@ -320,7 +340,7 @@ Logs go to `~/Library/Logs/MacLucent/`.
 - **Containers, next ideas**: volumes/networks, `docker system df` + prune, Compose up/down per
   project (CLI in a terminal tile), Ports showing the container behind `com.docker.backend`,
   managing Docker inside a MacLucent VM over SSH.
-- **App ideas discussed** (Ports, Scratchpad, Machines, Containers and Files are done): Projects
+- **App ideas discussed** (Ports, Scratchpad, Machines, Containers, Files and Claude are done): Projects
   (per-project workspace layouts), Git status/diff, Markdown/HTML live preview,
   Dev toolbox (JSON/Base64/JWT/regex), clipboard history, HTTP client.
 - Browser can't embed real Safari (SFSafariViewController is iOS-only) or Firefox (no Gecko

@@ -85,7 +85,7 @@ final class WorkspaceView: NSView {
         s.append(NSAttributedString(string: Config.appName + "\n", attributes: [
             .font: NSFont.systemFont(ofSize: 34, weight: .ultraLight), .foregroundColor: c.text.withAlphaComponent(0.55), .paragraphStyle: para]))
         // The first couple of apps with shortcuts (from the registry), then the launcher and help.
-        let apps = AppRegistry.apps.filter { $0.shortcut != nil && !$0.singleInstance }.prefix(2)
+        let apps = AppRegistry.available.filter { $0.shortcut != nil && !$0.singleInstance }.prefix(2)
             .map { ("⌘ \($0.shortcut!.label)", $0.name.lowercased()) }
         let rows = Array(apps) + [("⌘ D", "launcher"), ("⌘ /", "keybindings")]
         for (k, v) in rows {
