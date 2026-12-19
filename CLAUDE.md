@@ -284,6 +284,11 @@ Don't add per-app `switch` statements elsewhere. App shortcuts must not clash wi
   "Needs your OK" (not verified live: the user's permission settings auto-allow edits). Times come
   from the messages' `timestamp`, not the file date (`--resume` appends bookkeeping lines). A drag
   moves it for that showing only; it isn't session-restored.
+  **Bar indicator** (`ClaudeIndicator` in `BarView`, left of the mode label; user chose a dim icon
+  when nothing waits + a pulsing working dot): count = needs-OK + not-seen (yellow / accent), click
+  toggles the popup, also the Dock badge. Both it and the popup use `WindowManager.claudeWindows()`
+  and are fed by one 1 s `.common`-mode timer (`claudeTick`, also called from `updateBar`) — the
+  popup has no timer of its own. Hidden when no Claude tiles exist.
 - **Markdown viewer** (`markdown`, no shortcut; user asked for "an MD file viewer that can be launched
   from terminal or files"). `xdg-open *.md`, Enter in Files (right-click → Open in Editor still edits)
   and `mlctl launch markdown [file|folder]` open it; the launcher opens the focused project's README.

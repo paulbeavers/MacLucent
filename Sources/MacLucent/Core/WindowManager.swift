@@ -51,6 +51,7 @@ final class WindowManager {
         }
         desktop.onStageResize = { [weak self] in self?.stageDidResize() }
         desktop.bar.onWorkspaceClick = { [weak self] i in self?.switchTo(i) }
+        desktop.bar.claude.onClick = { [weak self] in self?.toggleClaudePanel() }
         installMonitors()
         NotificationCenter.default.addObserver(forName: .configDidChange, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
@@ -62,6 +63,10 @@ final class WindowManager {
             }
         }
         updateBar()
+        // Claude's state (working → finished, terminal titles, transcripts) changes on its own.
+        // `.common` mode so it keeps ticking during menus and modal loops.
+        let t = Timer(timeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.claudeTick() } }
+        RunLoop.main.add(t, forMode: .common)
     }
 
     // MARK: - Opening and closing
@@ -540,6 +545,18 @@ final class WindowManager {
                            symbol: app?.symbolName,
                            mode: "\(mode) · \(current.windows.count)")
         desktop.window?.title = app?.title ?? Config.appName
+        claudeTick()
+    }
+
+    /// The bar's Claude indicator, the Dock badge and (when shown) the Claude Windows popup.
+    func claudeTick() {
+        let items = claudeWindows()
+        let needs = items.filter { $0.activity.state == .needsInput }.count
+        let unseen = items.filter { $0.unseen }.count
+        let working = items.filter { $0.activity.state == .working }.count
+        desktop.bar.claude.update(.init(windows: items.count, needsInput: needs, unseen: unseen, working: working))
+        let badge = needs + unseen > 0 ? "\(needs + unseen)" : nil
+        if NSApp.dockTile.badgeLabel != badge { NSApp.dockTile.badgeLabel = badge }
         desktop.claudePanel?.refresh()
     }
 

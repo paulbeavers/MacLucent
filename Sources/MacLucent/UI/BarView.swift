@@ -1,7 +1,7 @@
 import AppKit
 
 /// Waybar-style top bar: workspaces on the left, focused window title in the middle,
-/// layout mode and clock on the right.
+/// the Claude indicator, layout mode and clock on the right.
 final class BarView: NSView {
     struct WorkspaceState: Equatable {
         let index: Int
@@ -10,6 +10,8 @@ final class BarView: NSView {
     }
 
     var onWorkspaceClick: ((Int) -> Void)?
+    /// Claude windows that want you; click toggles Claude Windows. Fed by `WindowManager.claudeTick`.
+    let claude = ClaudeIndicator()
 
     private let background = NSVisualEffectView()
     private let tint = NSView()
@@ -69,6 +71,9 @@ final class BarView: NSView {
         clockLabel.font = c.monoUIFont(12, weight: .semibold)
         clockLabel.textColor = c.text
 
+        claude.isHidden = true
+        addSubview(claude)
+
         tick()
         timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
@@ -100,6 +105,7 @@ final class BarView: NSView {
         modeLabel.textColor = c.overlay0
         clockLabel.textColor = c.text
         for p in pills.values { p.refreshColors() }
+        claude.refreshColors()
         needsLayout = true
     }
 
@@ -173,10 +179,14 @@ final class BarView: NSView {
         modeLabel.frame = CGRect(x: clockLabel.frame.minX - mw - 18, y: (bounds.height - modeLabel.frame.height) / 2,
                                  width: mw, height: modeLabel.frame.height)
 
+        let cs = claude.fittingSize
+        claude.frame = CGRect(x: modeLabel.frame.minX - cs.width - 12, y: (bounds.height - cs.height) / 2,
+                              width: cs.width, height: cs.height)
+
         // Title is centered on the bar but must not overlap the side modules.
         titleLabel.sizeToFit()
         let leftLimit = pillsMaxX + 20
-        let rightLimit = modeLabel.frame.minX - 20
+        let rightLimit = (claude.isHidden ? modeLabel.frame.minX : claude.frame.minX) - 20
         let iconW: CGFloat = titleIcon.image == nil ? 0 : 20
         let maxW = max(0, min(rightLimit - leftLimit - iconW, 2 * min(bounds.midX - leftLimit, rightLimit - bounds.midX) - iconW))
         let tw = min(titleLabel.frame.width, maxW)
@@ -251,5 +261,122 @@ final class WorkspacePill: NSView {
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
         needsLayout = true
+    }
+}
+
+/// The bar's Claude module: a sparkles icon with the number of Claude windows that want you —
+/// yellow if any needs your OK, the accent colour if any finished while you weren't looking —
+/// dimmed with no number when none do, hidden with no Claude windows. A pulsing dot while any
+/// Claude is working. Click toggles the Claude Windows popup.
+final class ClaudeIndicator: NSView {
+    struct Summary: Equatable {
+        var windows = 0, needsInput = 0, unseen = 0, working = 0
+    }
+
+    var onClick: (() -> Void)?
+    private(set) var summary = Summary()
+    private let icon = NSImageView()
+    private let count = NSTextField(labelWithString: "")
+    private let dot = CALayer()
+    private var hovering = false { didSet { needsDisplay = true } }
+    private static let height: CGFloat = 18, pad: CGFloat = 6, iconSize: CGFloat = 14, dotSize: CGFloat = 5
+
+    override var isFlipped: Bool { true }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        icon.image = NSImage(systemSymbolName: "sparkles", accessibilityDescription: "Claude windows")
+        icon.symbolConfiguration = .init(pointSize: 11, weight: .semibold)
+        addSubview(icon)
+        count.font = Config.shared.monoUIFont(11, weight: .bold)
+        addSubview(count)
+        dot.cornerRadius = Self.dotSize / 2
+        layer?.addSublayer(dot)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect],
+                                       owner: self, userInfo: nil))
+        refreshColors()
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    func update(_ s: Summary) {
+        guard s != summary else { return }
+        let resized = (s.windows == 0) != (summary.windows == 0) || s.needsInput + s.unseen != summary.needsInput + summary.unseen
+        let wasWorking = summary.working > 0
+        summary = s
+        isHidden = s.windows == 0
+        let wanting = s.needsInput + s.unseen
+        count.stringValue = wanting > 0 ? "\(wanting)" : ""
+        count.isHidden = wanting == 0
+        if (s.working > 0) != wasWorking { updatePulse() }
+        toolTip = Self.tooltip(s)
+        refreshColors()
+        if resized { superview?.needsLayout = true; needsLayout = true }
+    }
+
+    static func tooltip(_ s: Summary) -> String {
+        var parts: [String] = []
+        if s.needsInput > 0 { parts.append("\(s.needsInput) need\(s.needsInput == 1 ? "s" : "") your OK") }
+        if s.unseen > 0 { parts.append("\(s.unseen) finished, not seen") }
+        if s.working > 0 { parts.append("\(s.working) working") }
+        if parts.isEmpty { parts.append("\(s.windows) Claude window\(s.windows == 1 ? "" : "s"), nothing waiting") }
+        return parts.joined(separator: " · ") + "  —  Claude Windows (\(Config.shared.modSymbol)⇧C)"
+    }
+
+    func refreshColors() {
+        let c = Config.shared
+        let color: NSColor = summary.needsInput > 0 ? c.yellow : summary.unseen > 0 ? c.accent : c.overlay0
+        icon.contentTintColor = color
+        count.textColor = color
+        dot.backgroundColor = c.accent.cgColor
+        dot.isHidden = summary.working == 0
+        updatePulse()
+        needsDisplay = true
+    }
+
+    private func updatePulse() {
+        dot.removeAnimation(forKey: "pulse")
+        guard summary.working > 0, Config.shared.animationsEnabled else { return }
+        let a = CABasicAnimation(keyPath: "opacity")
+        a.fromValue = 1
+        a.toValue = 0.2
+        a.duration = 0.9
+        a.autoreverses = true
+        a.repeatCount = .infinity
+        a.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        dot.add(a, forKey: "pulse")
+    }
+
+    override var fittingSize: NSSize {
+        count.sizeToFit()
+        let countW = count.isHidden ? 0 : count.frame.width + 3
+        return NSSize(width: Self.pad * 2 + Self.iconSize + countW + Self.dotSize / 2, height: Self.height)
+    }
+
+    override func layout() {
+        super.layout()
+        let h = bounds.height
+        icon.frame = CGRect(x: Self.pad, y: (h - Self.iconSize) / 2, width: Self.iconSize, height: Self.iconSize)
+        count.sizeToFit()
+        count.frame = CGRect(x: icon.frame.maxX + 3, y: (h - count.frame.height) / 2,
+                             width: count.frame.width, height: count.frame.height)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        dot.frame = CGRect(x: icon.frame.maxX - 1, y: icon.frame.minY - 1, width: Self.dotSize, height: Self.dotSize)
+        CATransaction.commit()
+    }
+
+    override func mouseEntered(with event: NSEvent) { hovering = true }
+    override func mouseExited(with event: NSEvent) { hovering = false }
+    override func mouseDown(with event: NSEvent) {}
+    override func mouseUp(with event: NSEvent) {
+        if bounds.contains(convert(event.locationInWindow, from: nil)) { onClick?() }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard hovering else { return }
+        Config.shared.surface1.setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: bounds.height / 2, yRadius: bounds.height / 2).fill()
     }
 }

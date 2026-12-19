@@ -202,6 +202,11 @@ focuses the window and keeps the popup open. Drag it by its header; Esc, ✕ or 
 windows the state comes from Claude Code's terminal title and its transcript, so "Needs your OK" is
 a best guess there (a tool call that hasn't finished while Claude Code is idle).
 
+While any Claude window is open, the top bar shows a ✨ next to the layout mode. It shows the number
+of windows that want you — **yellow** if one needs your OK, the accent colour if one finished while
+you were elsewhere — and is dimmed when nothing is waiting. A pulsing dot means a Claude is working.
+Click it to open Claude Windows; hover for the details. The same number appears as a Dock badge.
+
 ### Ports
 
 ⌘ P (or launcher → **Ports**) lists what's listening on TCP ports — dev servers, databases, local

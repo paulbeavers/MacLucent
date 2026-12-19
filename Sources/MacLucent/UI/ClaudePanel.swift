@@ -25,7 +25,6 @@ final class ClaudePanelView: NSView {
     /// The keyboard selection (↑/↓, Enter). Kept by identity so list rebuilds don't move it.
     private weak var selected: TileWindow?
     private var didInitialSelection = false
-    private var timer: Timer?
     private var c: Config { .shared }
 
     override var isFlipped: Bool { true }
@@ -76,52 +75,16 @@ final class ClaudePanelView: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        timer?.invalidate()
-        timer = nil
         guard window != nil else { return }
-        refresh()
-        // Elapsed times and Claude Code's state (terminal title, transcript) change on their own.
-        let t = Timer(timeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.refresh() } }
-        RunLoop.main.add(t, forMode: .common)
-        timer = t
+        refresh() // afterwards the window manager's 1 s Claude tick refreshes it
     }
 
     // MARK: Content
 
-    private struct Item {
-        let tile: TileWindow
-        let workspace: Int
-        let activity: ClaudeActivity
-        /// Finished after the user last looked at the window.
-        let unseen: Bool
-        /// Wants the user: waiting for an OK, or finished and not seen yet.
-        var rank: Int { activity.state == .needsInput ? 0 : unseen ? 1 : 2 }
-    }
-
-    /// The Claude tiles: the ones that want you first (needs your OK, then finished but not
-    /// seen), then most recently used.
-    private func claudeWindows() -> [Item] {
-        guard let wm = manager else { return [] }
-        let now = Date()
-        let items: [Item] = wm.workspaces.flatMap { ws in
-            ws.windows.compactMap { tile -> Item? in
-                guard let reporter = tile.app as? ClaudeActivityReporting else { return nil }
-                let a = reporter.claudeActivity
-                let unseen = a.state == .idle && a.lastPrompt != nil && (a.since.map { $0 > tile.lastSeen(now: now) } ?? false)
-                return Item(tile: tile, workspace: ws.index, activity: a, unseen: unseen)
-            }
-        }
-        return items.sorted { a, b in
-            if a.rank != b.rank { return a.rank < b.rank }
-            let ua = a.tile.lastUsed(now: now), ub = b.tile.lastUsed(now: now)
-            return ua != ub ? ua > ub : a.workspace < b.workspace
-        }
-    }
-
     private var pointerInside = false
 
     func refresh() {
-        var items = claudeWindows()
+        var items = manager?.claudeWindows() ?? []
         // Rows don't move under the pointer: while it's over the panel, keep the shown order.
         if pointerInside, Set(items.map { ObjectIdentifier($0.tile) }) == Set(rows.map { ObjectIdentifier($0.tile) }) {
             items = rows.compactMap { r in items.first { $0.tile === r.tile } }
@@ -365,6 +328,7 @@ final class ClaudeWindowRow: NSView {
     required init?(coder: NSCoder) { fatalError() }
 
     func update(_ a: ClaudeActivity, workspace ws: Int, isFocused: Bool, unseen: Bool, branch br: String?) {
+
         activity = a
         self.isFocused = isFocused
         self.unseen = unseen
@@ -498,5 +462,37 @@ final class ClaudeWindowRow: NSView {
     override func mouseUp(with event: NSEvent) {
         guard bounds.contains(convert(event.locationInWindow, from: nil)) else { return }
         if event.clickCount >= 2 { onActivate?() } else { onClick?() }
+    }
+}
+
+/// One Claude tile as the Claude Windows popup and the bar's Claude indicator see it.
+struct ClaudeWindowItem {
+    let tile: TileWindow
+    let workspace: Int
+    let activity: ClaudeActivity
+    /// Finished after the user last looked at the window.
+    let unseen: Bool
+    /// Wants the user: waiting for an OK, or finished and not seen yet.
+    var rank: Int { activity.state == .needsInput ? 0 : unseen ? 1 : 2 }
+}
+
+extension WindowManager {
+    /// The Claude tiles: the ones that want you first (needs your OK, then finished but not
+    /// seen), then most recently used.
+    func claudeWindows() -> [ClaudeWindowItem] {
+        let now = Date()
+        let items: [ClaudeWindowItem] = workspaces.flatMap { ws in
+            ws.windows.compactMap { tile -> ClaudeWindowItem? in
+                guard let reporter = tile.app as? ClaudeActivityReporting else { return nil }
+                let a = reporter.claudeActivity
+                let unseen = a.state == .idle && a.lastPrompt != nil && (a.since.map { $0 > tile.lastSeen(now: now) } ?? false)
+                return ClaudeWindowItem(tile: tile, workspace: ws.index, activity: a, unseen: unseen)
+            }
+        }
+        return items.sorted { a, b in
+            if a.rank != b.rank { return a.rank < b.rank }
+            let ua = a.tile.lastUsed(now: now), ub = b.tile.lastUsed(now: now)
+            return ua != ub ? ua > ub : a.workspace < b.workspace
+        }
     }
 }
