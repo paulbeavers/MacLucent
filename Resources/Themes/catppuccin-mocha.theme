@@ -1,5 +1,5 @@
 # Catppuccin Mocha
-# The project default: a soft, low-contrast dark purple.
+# A soft, low-contrast dark purple.
 #
 # Roles, darkest background to brightest accent. Every themed config is
 # rendered from exactly these keys — see hypr/scripts/theme.sh.

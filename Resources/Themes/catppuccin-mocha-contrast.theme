@@ -1,13 +1,9 @@
 # Catppuccin Mocha High Contrast
-# Catppuccin Mocha with the range opened up at both ends: the dark ramp is
-# about a quarter darker, so the terminal sits deeper, and text, dim text and
-# the surfaces that draw borders are lifted. The accent hues are Mocha's own —
-# only the two that draw the focused border are brightened, because a gradient
-# that reads as a light source has to be lighter than what it sits on.
+# Catppuccin Mocha with darker backgrounds and lighter text, dim text and borders.
+# The accents are Mocha's own, but for the two that draw the focused border.
 #
-# The dark roles move together. crust < mantle < base is load-bearing: the bar,
-# the panels and the windows are layered with them, and darkening base alone
-# would flatten that.
+# The dark roles move together: the bar, the panels and the windows are layered
+# with crust < mantle < base.
 #
 # Roles, darkest background to brightest accent. Every themed config is
 # rendered from exactly these keys — see hypr/scripts/theme.sh.

@@ -1,12 +1,10 @@
 # Lucent Light
-# A crisp light theme: near-black text, white fields, a strong blue accent.
-# The greys are Fluent's light-mode text and surface steps, and the accents its
-# status and palette colours, dark enough to read as text on white.
+# A crisp light theme: near-black text, white fields, a strong blue accent. The
+# greys are Fluent's light-mode steps and the accents its palette, dark enough to
+# read as text on white.
 #
-# Not washed out where the other light schemes are: text is 1b1b1b rather than
-# a blue-grey, and crust — the colour on the accent and inside entries — is
-# pure white rather than a grey, so selected rows, the active workspace and
-# accent buttons read white on blue.
+# crust, the colour on the accent and inside entries, is pure white, so selected
+# rows and accent buttons read white on blue.
 #
 # Roles, darkest background to brightest accent. Every themed config is
 # rendered from exactly these keys — see hypr/scripts/theme.sh. mauve is the

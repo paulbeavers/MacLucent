@@ -1,15 +1,9 @@
 # Neon Blue
-# Neon, with blue where Neon is green. The same near-black backgrounds, the
-# same orange for the clock, cursor and selection, the same glowing surfaces;
-# but the focused window border and the desktop's text are a bright electric
-# blue, and so is everything Neon highlights in green — the selected
-# workspace, the active tab, the selected row. The terminal's text is almost
-# white, with only a blue tint, so a screenful of output stays easy to read.
+# Neon with blue where that one is green: the text, the focused border and the
+# highlights. The terminal's text is almost white, so output stays easy to read.
 #
-# Two blues, so the border's gradient still reads as a light source: the
-# brighter one is the text and the border's lit half, the deeper one its other
-# half. Green stays in the palette as the terminal's green, for diffs and
-# prompts that mean something by it.
+# Two blues, so that the border's gradient reads as a light source: the brighter
+# is the text and the border's lit half. Green is only the terminal's green.
 #
 # Roles, darkest background to brightest accent. Every themed config is
 # rendered from exactly these keys — see hypr/scripts/theme.sh.
