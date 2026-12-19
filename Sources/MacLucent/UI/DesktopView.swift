@@ -8,6 +8,8 @@ final class DesktopView: NSView {
     /// Notification toasts: above the windows and bar, below overlays.
     let notifications = NotificationStackView()
     private(set) var overlay: OverlayView?
+    /// Claude Windows: pinned above every workspace and the bar, below toasts and overlays.
+    private(set) var claudePanel: ClaudePanelView?
     var onStageResize: (() -> Void)?
     var onOverlayDismissed: (() -> Void)?
     private var lastStageSize: NSSize = .zero
@@ -40,11 +42,24 @@ final class DesktopView: NSView {
         let top = c.barMargin + c.barHeight
         stage.frame = CGRect(x: 0, y: top, width: bounds.width, height: max(0, bounds.height - top))
         notifications.frame = bounds
+        claudePanel?.place(in: bounds, top: top)
         overlay?.frame = bounds
         if stage.frame.size != lastStageSize {
             lastStageSize = stage.frame.size
             onStageResize?()
         }
+    }
+
+    func showClaudePanel(_ p: ClaudePanelView) {
+        hideClaudePanel()
+        claudePanel = p
+        addSubview(p, positioned: .below, relativeTo: notifications)
+        p.place(in: bounds, top: stage.frame.minY)
+    }
+
+    func hideClaudePanel() {
+        claudePanel?.removeFromSuperview()
+        claudePanel = nil
     }
 
     func showOverlay(_ o: OverlayView) {

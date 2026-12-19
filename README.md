@@ -39,6 +39,7 @@ claims (e.g. ⌥B, ⌥F, ⌥D) no longer reach the shell.
 | ⌘ E | Files (opens in the focused terminal's directory) |
 | ⌘ G | Claude (only when Claude Code is installed) |
 | ⌘ ⇧G | Claude Code — the `claude` terminal UI (only when Claude Code is installed) |
+| ⌘ ⇧C | Claude Windows — show/hide the panel listing every Claude window |
 | ⌘ W | Close window |
 | ⌘ ← ↑ ↓ → | Move focus |
 | ⌘ ⇧ ← ↑ ↓ → | Swap window with neighbour (floating: move it) |
@@ -176,6 +177,22 @@ asks where: the focused terminal's or Files tile's folder (selected — just pre
 Claude Code projects (↑↓ ↩), a field to filter them or type a path, and **Choose Folder…**. Files' right-click menu has **Open Claude Code Here**, and
 `mlctl dispatch launch claude-code <folder>` opens one anywhere. Quitting Claude Code closes the
 tile; session restore reopens it in the same folder and resumes the conversation.
+
+### Claude Windows
+
+⌘ ⇧C (or launcher → **Claude Windows**) shows a small panel that floats above every workspace and
+lists all open Claude and Claude Code windows, the one you used last at the top. Each row shows:
+
+- the **folder** Claude works in (name, then the full path) and which workspace the window is on;
+- what it's doing: **Working** (and for how long), **Needs your OK** (outlined in yellow), **Idle**
+  (and since when) or **Not started**;
+- the conversation's topic (Claude Code's title) and your latest message;
+- what Claude did last — a tool call such as `Edit  Sources/App.swift`, or the start of its answer.
+
+Click a row to switch to that workspace and focus the window; the panel stays. Drag it by its
+header; ✕ or ⌘ ⇧C hides it. It keeps its place, and session restore brings it back. For Claude Code
+windows the state comes from Claude Code's terminal title and its transcript, so "Needs your OK" is
+a best guess there (a tool call that hasn't finished while Claude Code is idle).
 
 ### Ports
 

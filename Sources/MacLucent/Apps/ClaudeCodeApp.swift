@@ -18,6 +18,10 @@ final class ClaudeCodeApp: NSObject, TileApp {
     private(set) var cwd: String?
     private(set) var sessionID: String?
     private(set) var terminal: TerminalApp?
+    /// For the Claude Windows panel: the session's transcript once it exists, and when the
+    /// current turn started.
+    fileprivate var transcriptURL: URL?
+    fileprivate var workingSince: Date?
 
     // Start screen
     private let panel = FlippedView()
@@ -278,6 +282,42 @@ final class ClaudeCodeApp: NSObject, TileApp {
     var sessionState: JSONValue? {
         guard let cwd, let sessionID else { return .object([:]) } // start screen again
         return .object(["cwd": .string(cwd), "session": .string(sessionID)])
+    }
+}
+
+extension ClaudeCodeApp: ClaudeActivityReporting {
+    /// From Claude Code's terminal title ("✳ Topic" idle, "◐ Topic" / "◑ Topic" while working —
+    /// checked against Claude Code 2.1) and the session transcript (prompt, last action, a tool
+    /// call still waiting for its result).
+    var claudeActivity: ClaudeActivity {
+        guard let cwd, let terminal else { return ClaudeActivity(folder: nil, state: .notStarted, lastAction: "Choosing a folder") }
+        var a = ClaudeActivity(folder: cwd, state: .idle)
+        var title = terminal.title.trimmingCharacters(in: .whitespaces)
+        if let first = title.unicodeScalars.first {
+            let spinner = "◐◓◑◒".unicodeScalars.contains(first) || (0x2800...0x28FF).contains(first.value)
+            if spinner { a.state = .working }
+            if spinner || first == "✳" || first == "*" {
+                title = String(title.unicodeScalars.dropFirst()).trimmingCharacters(in: .whitespaces)
+                if title != "Claude Code" && !title.isEmpty { a.topic = title }
+            }
+        }
+        if transcriptURL == nil, let id = sessionID { transcriptURL = ClaudeHistory.file(for: id) }
+        if let url = transcriptURL, let t = ClaudeTranscript.summary(of: url, cwd: cwd) {
+            a.lastPrompt = t.lastPrompt
+            a.lastAction = t.lastAction
+            a.since = t.lastMessageAt ?? t.modified
+            // Idle title but a tool call without a result: Claude Code is asking for permission.
+            if a.state == .idle, t.pendingTool, let m = t.lastMessageAt ?? t.modified, Date().timeIntervalSince(m) > 2 { a.state = .needsInput }
+        } else if a.state == .idle {
+            a.state = .notStarted // no message yet
+        }
+        if a.state == .working {
+            if workingSince == nil { workingSince = Date() }
+            a.since = workingSince
+        } else {
+            workingSince = nil
+        }
+        return a
     }
 }
 

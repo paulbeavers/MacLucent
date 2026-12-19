@@ -36,6 +36,8 @@ final class ClaudeApp: NSObject, TileApp {
     private var statusText = ""
     private var pending: PermissionRequest?
     private var timer: Timer?
+    /// When anything last happened (a message sent or an event from Claude Code), for the panel.
+    private var lastEvent: Date?
 
     private let header = FlippedView()
     private let folderLabel = NSTextField(labelWithString: "")
@@ -180,6 +182,7 @@ final class ClaudeApp: NSObject, TileApp {
         layout()
         append(ChatEntry(.user(text)))
         scrollToBottom(force: true)
+        lastEvent = Date()
         send(text)
     }
 
@@ -238,6 +241,7 @@ final class ClaudeApp: NSObject, TileApp {
 
     private func handle(_ e: [String: Any]) {
         let type = e["type"] as? String
+        lastEvent = Date()
         let sub = e["parent_tool_use_id"] is String // subagent traffic: not shown
         switch type {
         case "system":
@@ -665,6 +669,38 @@ final class ClaudeApp: NSObject, TileApp {
             }
         }
         return false
+    }
+}
+
+extension ClaudeApp: ClaudeActivityReporting {
+    var claudeActivity: ClaudeActivity {
+        // After a restore nothing has happened yet: the transcript says when the conversation was last active.
+        let last = lastEvent ?? sessionID.flatMap { ClaudeHistory.file(for: $0) }
+            .flatMap { ClaudeTranscript.summary(of: $0, cwd: cwd)?.lastMessageAt }
+        var a = ClaudeActivity(folder: cwd, state: .idle, since: busy ? turnStart : last)
+        if pending != nil { a.state = .needsInput } else if busy { a.state = .working }
+        else if !entries.contains(where: { if case .user = $0.kind { return true }; return false }) { a.state = .notStarted }
+        // The latest prompt, and what Claude did since (newest first).
+        scan: for e in entries.reversed() {
+            switch e.kind {
+            case .user(let t):
+                a.lastPrompt = ClaudeTranscript.firstLine(t)
+                break scan
+            case .assistant(let t):
+                if a.lastAction == nil { a.lastAction = ClaudeTranscript.firstLine(t) }
+            case .tool(let name, let input):
+                if a.lastAction == nil {
+                    let d = ChatEntry.summary(tool: name, input: input, cwd: cwd, full: false)
+                    a.lastAction = d.isEmpty ? name : "\(name)  \(d)"
+                }
+            case .note: break
+            }
+        }
+        if let p = pending {
+            let d = ChatEntry.summary(tool: p.toolName, input: p.input, cwd: cwd, full: false)
+            a.lastAction = "Asks: \(p.displayName)" + (d.isEmpty ? "" : "  \(d)")
+        }
+        return a
     }
 }
 

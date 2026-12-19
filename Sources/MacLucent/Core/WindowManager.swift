@@ -13,6 +13,8 @@ final class WindowManager {
     private var mouseDrag: MouseDrag?
     /// An in-progress drag of a tiled split's border.
     private var splitDrag: Divider?
+    /// The window that has keyboard focus (on any workspace), for `TileWindow.lastUsed`.
+    private weak var focusedTile: TileWindow?
 
     private struct MouseDrag {
         let window: TileWindow
@@ -243,6 +245,11 @@ final class WindowManager {
         }
         for other in ws.windows { other.isActive = other === w }
         ws.noteFocused(w)
+        if focusedTile !== w {
+            focusedTile?.noteFocus(false)
+            w.noteFocus(true)
+            focusedTile = w
+        }
         w.app.focus()
         updateBar()
     }
@@ -533,6 +540,35 @@ final class WindowManager {
                            symbol: app?.symbolName,
                            mode: "\(mode) · \(current.windows.count)")
         desktop.window?.title = app?.title ?? Config.appName
+        desktop.claudePanel?.refresh()
+    }
+
+    // MARK: - Claude Windows panel
+
+    func toggleClaudePanel() {
+        setClaudePanel(visible: desktop.claudePanel == nil)
+    }
+
+    /// Where the panel was when last hidden, so showing it again puts it back there.
+    private var claudePanelOffset: CGPoint?
+
+    func setClaudePanel(visible: Bool, offset: CGPoint? = nil) {
+        if visible, desktop.claudePanel == nil {
+            let p = ClaudePanelView(manager: self)
+            // Default: bottom right (notifications use the top right).
+            p.offset = offset ?? claudePanelOffset ?? CGPoint(x: 0, y: max(0, desktop.stage.frame.height - 420))
+            p.onClose = { [weak self] in self?.setClaudePanel(visible: false) }
+            desktop.showClaudePanel(p)
+        } else if !visible, let p = desktop.claudePanel {
+            claudePanelOffset = p.offset
+            desktop.hideClaudePanel()
+        }
+    }
+
+    /// Whether the event is over the Claude Windows panel (not over the window beneath it).
+    private func isOverPanel(_ e: NSEvent) -> Bool {
+        guard let p = desktop.claudePanel, e.window === desktop.window else { return false }
+        return p.frame.contains(desktop.convert(e.locationInWindow, from: nil))
     }
 
     // MARK: - Input
@@ -597,7 +633,7 @@ final class WindowManager {
 
     private func divider(at e: NSEvent) -> Divider? {
         guard e.window === desktop.window, desktop.overlay == nil, current.mode == .tiled,
-              current.fullscreen == nil else { return nil }
+              current.fullscreen == nil, !isOverPanel(e) else { return nil }
         let p = current.view.convert(e.locationInWindow, from: nil)
         return current.tree.dividers.last { $0.rect.contains(p) }
     }
@@ -622,7 +658,7 @@ final class WindowManager {
     }
 
     private func window(at e: NSEvent) -> TileWindow? {
-        guard e.window === desktop.window else { return nil }
+        guard e.window === desktop.window, !isOverPanel(e) else { return nil }
         let p = current.view.convert(e.locationInWindow, from: nil)
         // Front-most first: floating windows can overlap.
         return current.view.subviews.reversed().lazy

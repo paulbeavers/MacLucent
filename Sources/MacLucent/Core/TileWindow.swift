@@ -12,6 +12,27 @@ final class TileWindow: NSView {
     /// Position and size when its workspace is floating (nil until it has floated once).
     var floatFrame: CGRect?
     static let minFloatingSize = CGSize(width: 220, height: 140)
+    /// When the window was last really used, for "most recent first" lists (Claude Windows):
+    /// focus only counts once it has lasted a moment, so focus-follows-mouse passing over a
+    /// window on the way somewhere else doesn't make it "recent".
+    private var usedAt = Date.distantPast
+    private var focusedAt: Date?
+    private static let useThreshold: TimeInterval = 2
+
+    func noteFocus(_ focused: Bool) {
+        let now = Date()
+        if focused {
+            if focusedAt == nil { focusedAt = now }
+        } else if let f = focusedAt {
+            if now.timeIntervalSince(f) >= Self.useThreshold { usedAt = now }
+            focusedAt = nil
+        }
+    }
+
+    func lastUsed(now: Date = Date()) -> Date {
+        if let f = focusedAt, now.timeIntervalSince(f) >= Self.useThreshold { return now }
+        return usedAt
+    }
     private let gradient = CAGradientLayer()
     private let borderMask = CAShapeLayer()
     private let content = NSView()

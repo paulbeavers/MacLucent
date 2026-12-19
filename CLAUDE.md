@@ -54,6 +54,7 @@ open build/MacLucent.app          # native full screen (own Space); --windowed /
 | `Apps/SettingsApp.swift`, `Apps/StatsApp.swift`, `Apps/SystemStats.swift` | Settings UI; Stats dashboard + samplers |
 | `Apps/ScratchpadApp.swift`, `Apps/NotesStore.swift` | Scratchpad: Markdown notes as files in `~/.config/maclucent/notes` (`MarkdownStyler`, click-to-toggle tasks) |
 | `Apps/ClaudeApp.swift`, `Apps/ClaudeSession.swift` | Claude tile: chat UI (`ChatEntry`, `ChatInputView`, permission bar) over `ClaudeProcess` (Claude Code in stream-json mode), `ClaudeCLI` detection, `ClaudeHistory` (resume), `ChatMarkdown` |
+| `Apps/ClaudeActivity.swift`, `UI/ClaudePanel.swift` | Claude Windows panel: `ClaudeActivityReporting` (both Claude tiles), `ClaudeTranscript` (cached jsonl tail), `ClaudePanelView` / `ClaudeWindowRow` |
 | `Apps/ClaudeCodeApp.swift` | Claude Code tile: start screen (`RecentFolder` from `~/.claude/projects`, `FolderRow`), then a hosted `TerminalApp` running `claude` |
 | `Apps/FilesApp.swift` | Files: NSOutlineView folder tree (`FileNode`), `GitStatus` (porcelain), FSEvents live updates, Quick Look, `PathBar` breadcrumbs |
 | `Apps/MarkdownApp.swift`, `Apps/MarkdownHTML.swift` | Markdown viewer: WKWebView over the `mlmd:` scheme handler, live reload; own GFM → HTML converter |
@@ -258,6 +259,20 @@ Don't add per-app `switch` statements elsewhere. App shortcuts must not clash wi
   terminal button hands its session over (`--resume`) and closes itself so two processes never write
   one session. Terminals now drop `CLAUDECODE`/`CLAUDE_CODE_ENTRYPOINT` from the environment.
   Testing launches only the TUI (no message → no usage); a new folder shows Claude's trust prompt.
+- **Claude Windows panel** (`claude-windows`, `Mod+⇧C`, an `action` registry entry; user: "finding the
+  window I was in before" is their biggest problem with Claude — **the folder must be prominent**). A
+  `ClaudePanelView` in `DesktopView` (above stage and bar, below toasts/overlays), pinned across
+  workspaces, never key. `WindowManager.window(at:)`/`divider(at:)` ignore points over it, so
+  focus-follows-mouse and split drags don't act on the tile beneath. Rows: tiles whose app conforms
+  to `ClaudeActivityReporting` (no per-app switch), ordered by `TileWindow.lastUsed` — focus counts
+  only after 2 s, because focus-follows-mouse passes over tiles on the way to the panel; the order is
+  frozen while the pointer is inside it. Refreshes every 1 s while shown and on `updateBar`. Claude
+  Code state comes from its OSC title — `✳ Topic` idle, `◐`/`◑ Topic` working (checked with Claude
+  Code 2.1.353 in a pty) — plus the transcript tail: a `tool_use` without `tool_result` while idle =
+  "Needs your OK" (not verified live: the user's permission settings auto-allow edits). Times come
+  from the messages' `timestamp`, not the file date (`--resume` appends bookkeeping lines). Default
+  place bottom right (toasts use the top right); offset (from the right edge / stage top) is kept
+  when hidden and saved in `session.json` (`claudePanel`) while shown.
 - **Markdown viewer** (`markdown`, no shortcut; user asked for "an MD file viewer that can be launched
   from terminal or files"). `xdg-open *.md`, Enter in Files (right-click → Open in Editor still edits)
   and `mlctl launch markdown [file|folder]` open it; the launcher opens the focused project's README.
@@ -381,7 +396,7 @@ Logs go to `~/Library/Logs/MacLucent/`.
 - **Containers, next ideas**: volumes/networks, `docker system df` + prune, Compose up/down per
   project (CLI in a terminal tile), Ports showing the container behind `com.docker.backend`,
   managing Docker inside a MacLucent VM over SSH.
-- **App ideas discussed** (Ports, Scratchpad, Machines, Containers, Files, Claude, Claude Code and the Markdown viewer are done): Projects
+- **App ideas discussed** (Ports, Scratchpad, Machines, Containers, Files, Claude, Claude Code, Claude Windows and the Markdown viewer are done): Projects
   (per-project workspace layouts), Git status/diff,
   Dev toolbox (JSON/Base64/JWT/regex), clipboard history, HTTP client.
 - Browser can't embed real Safari (SFSafariViewController is iOS-only) or Firefox (no Gecko
