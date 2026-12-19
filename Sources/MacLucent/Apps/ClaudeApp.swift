@@ -42,6 +42,7 @@ final class ClaudeApp: NSObject, TileApp {
     private let modelPopup = NSPopUpButton()
     private let modePopup = NSPopUpButton()
     private let newButton = NSButton()
+    private let terminalButton = NSButton()
     private let transcriptScroll = NSScrollView()
     private let transcript = NSTextView()
     private let permissionBar = FlippedView()
@@ -88,7 +89,12 @@ final class ClaudeApp: NSObject, TileApp {
         newButton.toolTip = "New conversation"
         newButton.target = self
         newButton.action = #selector(newConversation)
-        [folderLabel, modelPopup, modePopup, newButton].forEach(header.addSubview)
+        terminalButton.image = NSImage(systemSymbolName: "apple.terminal", accessibilityDescription: "Continue in Claude Code")
+        terminalButton.isBordered = false
+        terminalButton.toolTip = "Continue this conversation in Claude Code (terminal)"
+        terminalButton.target = self
+        terminalButton.action = #selector(continueInClaudeCode)
+        [folderLabel, modelPopup, modePopup, terminalButton, newButton].forEach(header.addSubview)
         root.addSubview(header)
 
         // Transcript
@@ -545,6 +551,7 @@ final class ClaudeApp: NSObject, TileApp {
         header.layer?.backgroundColor = c.tileBackground(c.base).cgColor
         folderLabel.textColor = c.subtext
         newButton.contentTintColor = c.subtext
+        terminalButton.contentTintColor = c.subtext
         transcript.linkTextAttributes = [.foregroundColor: c.palette.blue, .cursor: NSCursor.pointingHand]
         transcript.selectedTextAttributes = [.backgroundColor: c.accent.withAlphaComponent(0.3)]
         permissionBar.layer?.backgroundColor = c.tileBackground(c.base).cgColor
@@ -562,9 +569,10 @@ final class ClaudeApp: NSObject, TileApp {
         let headerH: CGFloat = 36
         header.frame = CGRect(x: 0, y: 0, width: b.width, height: headerH)
         newButton.frame = CGRect(x: b.width - 36, y: (headerH - 24) / 2, width: 26, height: 24)
+        terminalButton.frame = newButton.frame.offsetBy(dx: -30, dy: 0)
         modePopup.sizeToFit()
         modelPopup.sizeToFit()
-        var x = newButton.frame.minX - 6 - modePopup.frame.width
+        var x = terminalButton.frame.minX - 6 - modePopup.frame.width
         modePopup.frame.origin = CGPoint(x: x, y: (headerH - modePopup.frame.height) / 2)
         x -= modelPopup.frame.width + 6
         modelPopup.frame.origin = CGPoint(x: x, y: (headerH - modelPopup.frame.height) / 2)
@@ -606,6 +614,16 @@ final class ClaudeApp: NSObject, TileApp {
     // MARK: TileApp
 
     func focus() { view.window?.makeFirstResponder(input) }
+
+    /// Hands the conversation to a Claude Code tile (`claude --resume`) and closes this one, so
+    /// two processes never write the same session. Without a conversation yet, just opens Claude
+    /// Code in this folder.
+    @objc private func continueInClaudeCode() {
+        guard let manager else { return }
+        let resumable = sessionID.flatMap { ClaudeHistory.file(for: $0) != nil ? $0 : nil }
+        manager.openNew(ClaudeCodeApp(manager: manager, cwd: cwd, session: resumable), appID: "claude-code")
+        if resumable != nil { onRequestClose?() }
+    }
 
     func shutdown() {
         timer?.invalidate()

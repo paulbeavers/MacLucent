@@ -299,6 +299,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         for d in AppRegistry.available where d.id != "settings" && (d.make != nil || d.action != nil) {
             let title = d.singleInstance || d.action != nil ? d.name : "New \(d.name)"
             let i = item(title, #selector(launchFromMenu(_:)), d.shortcut?.keyEquivalent ?? "")
+            if d.shortcut?.shift == true { i.keyEquivalentModifierMask.insert(.shift) }
             i.representedObject = d.id
             file.addItem(i)
         }

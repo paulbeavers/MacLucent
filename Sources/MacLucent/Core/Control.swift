@@ -55,7 +55,7 @@ enum Control {
         guard let command = args.first else { return .ok(usage) }
         let rest = Array(args.dropFirst())
         let source = request.terminal.flatMap { token in
-            wm.allWindows.first { ($0.app as? TerminalApp)?.token == token }?.app
+            wm.allWindows.first { $0.app.hostedTerminal?.token == token }?.app
         }
         switch command {
         case "help", "-h", "--help": return .ok(usage)
@@ -310,7 +310,7 @@ enum Control {
             "floating": ws?.mode == .floating, "fullscreen": ws?.fullscreen === w,
             "at": [Int(w.frame.minX), Int(w.frame.minY)], "size": [Int(w.frame.width), Int(w.frame.height)],
         ]
-        if let t = w.app as? TerminalApp, let dir = t.currentDirectory { o["directory"] = dir }
+        if let t = w.app.hostedTerminal, let dir = t.currentDirectory { o["directory"] = dir }
         return o
     }
 

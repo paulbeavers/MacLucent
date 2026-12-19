@@ -97,7 +97,7 @@ final class StatsApp: NSObject, TileApp {
     }
 
     private func tick() {
-        let terminals = manager?.allWindows.compactMap { $0.app as? TerminalApp } ?? []
+        let terminals = manager?.allWindows.compactMap { $0.app.hostedTerminal } ?? []
         sampler.sample(terminals: terminals)
         // Skip the UI work while the tile isn't on screen (other workspace, app hidden).
         guard view.window != nil, !view.isHiddenOrHasHiddenAncestor else { return }

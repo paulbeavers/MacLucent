@@ -21,8 +21,14 @@ final class TerminalApp: NSObject, TileApp, LocalProcessTerminalViewDelegate {
     /// MacLucent's control socket, exported to shells as `MACLUCENT_SOCKET` (set at launch).
     static var controlSocket: String?
 
-    /// `command` is typed into the new shell (e.g. `ssh …` from Machines).
-    init(directory: String? = nil, command: String? = nil) {
+    /// The tile this terminal lives in when it's hosted by another app (Claude Code), so
+    /// notifications lead back to that tile.
+    weak var owner: TileApp?
+
+    /// `command` is typed into the new shell (e.g. `ssh …` from Machines). `run` is executed by
+    /// bash instead of an interactive prompt (`bash -i -c`, after MacLucent's startup file, so the
+    /// PATH and environment match other terminals); the tile closes when it exits.
+    init(directory: String? = nil, command: String? = nil, run: String? = nil) {
         let c = Config.shared
         let effect = PaddedContainer(blur: c.blur)
         effect.tintColor = c.terminalPalette.base.withAlphaComponent(c.terminalOpacity)
@@ -42,7 +48,7 @@ final class TerminalApp: NSObject, TileApp, LocalProcessTerminalViewDelegate {
         terminal.installNotificationHandlers()
         terminal.onNotify = { [weak self] title, body in
             guard let self else { return }
-            Notifier.shared.post(summary: title, body: body, app: self.title, source: self)
+            Notifier.shared.post(summary: title, body: body, app: self.owner?.title ?? self.title, source: self.owner ?? self)
         }
         effect.content = terminal
         effect.padding = padding
@@ -52,7 +58,7 @@ final class TerminalApp: NSObject, TileApp, LocalProcessTerminalViewDelegate {
         let shell = Self.shellPath
         let dir = directory.flatMap { FileManager.default.fileExists(atPath: $0) ? $0 : nil } ?? NSHomeDirectory()
         currentDirectory = dir
-        terminal.startProcess(executable: shell, args: ["--rcfile", Self.startupFile, "-i"],
+        terminal.startProcess(executable: shell, args: ["--rcfile", Self.startupFile, "-i"] + (run.map { ["-c", $0] } ?? []),
                               environment: Self.environment(shell: shell, token: token),
                               execName: nil, currentDirectory: dir)
         if let command { terminal.send(txt: command + "\n") } // buffered until bash reads it
@@ -117,7 +123,7 @@ final class TerminalApp: NSObject, TileApp, LocalProcessTerminalViewDelegate {
         var env = ProcessInfo.processInfo.environment
         // Strip variables that belong to whatever launched us.
         for k in ["TERM_SESSION_ID", "TERM_PROGRAM", "TERM_PROGRAM_VERSION", "ITERM_SESSION_ID", "KITTY_WINDOW_ID",
-                  "PROMPT_COMMAND", "PS1", "OLDPWD", "PWD", "SHLVL", "_", "__CFBundleIdentifier", "XPC_SERVICE_NAME"] {
+                  "PROMPT_COMMAND", "PS1", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "OLDPWD", "PWD", "SHLVL", "_", "__CFBundleIdentifier", "XPC_SERVICE_NAME"] {
             env[k] = nil
         }
         env["TERM"] = "xterm-256color"

@@ -54,6 +54,7 @@ open build/MacLucent.app          # native full screen (own Space); --windowed /
 | `Apps/SettingsApp.swift`, `Apps/StatsApp.swift`, `Apps/SystemStats.swift` | Settings UI; Stats dashboard + samplers |
 | `Apps/ScratchpadApp.swift`, `Apps/NotesStore.swift` | Scratchpad: Markdown notes as files in `~/.config/maclucent/notes` (`MarkdownStyler`, click-to-toggle tasks) |
 | `Apps/ClaudeApp.swift`, `Apps/ClaudeSession.swift` | Claude tile: chat UI (`ChatEntry`, `ChatInputView`, permission bar) over `ClaudeProcess` (Claude Code in stream-json mode), `ClaudeCLI` detection, `ClaudeHistory` (resume), `ChatMarkdown` |
+| `Apps/ClaudeCodeApp.swift` | Claude Code tile: start screen (`RecentFolder` from `~/.claude/projects`, `FolderRow`), then a hosted `TerminalApp` running `claude` |
 | `Apps/FilesApp.swift` | Files: NSOutlineView folder tree (`FileNode`), `GitStatus` (porcelain), FSEvents live updates, Quick Look, `PathBar` breadcrumbs |
 | `Apps/MarkdownApp.swift`, `Apps/MarkdownHTML.swift` | Markdown viewer: WKWebView over the `mlmd:` scheme handler, live reload; own GFM → HTML converter |
 | `Apps/PortsApp.swift`, `Apps/PortScanner.swift` | Ports: listening TCP sockets via libproc (`isDev` filter), open/terminal/stop actions |
@@ -242,6 +243,21 @@ Don't add per-app `switch` statements elsewhere. App shortcuts must not clash wi
   app.submit()`, answer prompts with `app.handleKey("1")`); it spends the user's Claude usage, so
   keep tests small. Background windows aren't active, so "finished"/"needs your OK" notifications
   fire in tests.
+- **Claude Code tile** (`claude-code`, `Mod+⇧G` — first Shift shortcut: `AppShortcut.shiftKey`, matched
+  for `[mod, .shift]` before the WM's Shift bindings; user asked for "claude code windows" next to the
+  chat tile). Wraps a `TerminalApp(directory:run:)` — `bash --rcfile <startup> -i -c "claude …"`, so
+  PATH/env match terminals with no typed command echo; normal exit (0/130) closes the tile, other
+  statuses wait for Enter. Tiles that host a terminal return it from `TileApp.hostedTerminal` (used for
+  the focused folder, `mlctl` tokens/notifications, `clients` directory, Stats) and set
+  `TerminalApp.owner` so OSC 9 notifications lead to the outer tile. A new tile always shows the start
+  screen (user: "always show the picker" — starting straight in the focused folder left no way to pick
+  another): `focusedProjectDirectory` first and selected ("current folder"), then recent folders (first
+  `cwd` in each project's newest jsonl). Files' menu / `mlctl … <folder>` / restore skip it. Each tile passes `--session-id <uuid>` and restores with
+  `--resume` (only if the jsonl exists — none is written before the first message); `/clear` starts a
+  new id that we don't track, so restore then resumes the pre-clear conversation. The chat tile's
+  terminal button hands its session over (`--resume`) and closes itself so two processes never write
+  one session. Terminals now drop `CLAUDECODE`/`CLAUDE_CODE_ENTRYPOINT` from the environment.
+  Testing launches only the TUI (no message → no usage); a new folder shows Claude's trust prompt.
 - **Markdown viewer** (`markdown`, no shortcut; user asked for "an MD file viewer that can be launched
   from terminal or files"). `xdg-open *.md`, Enter in Files (right-click → Open in Editor still edits)
   and `mlctl launch markdown [file|folder]` open it; the launcher opens the focused project's README.
@@ -365,7 +381,7 @@ Logs go to `~/Library/Logs/MacLucent/`.
 - **Containers, next ideas**: volumes/networks, `docker system df` + prune, Compose up/down per
   project (CLI in a terminal tile), Ports showing the container behind `com.docker.backend`,
   managing Docker inside a MacLucent VM over SSH.
-- **App ideas discussed** (Ports, Scratchpad, Machines, Containers, Files, Claude and the Markdown viewer are done): Projects
+- **App ideas discussed** (Ports, Scratchpad, Machines, Containers, Files, Claude, Claude Code and the Markdown viewer are done): Projects
   (per-project workspace layouts), Git status/diff,
   Dev toolbox (JSON/Base64/JWT/regex), clipboard history, HTTP client.
 - Browser can't embed real Safari (SFSafariViewController is iOS-only) or Firefox (no Gecko

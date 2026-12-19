@@ -31,6 +31,9 @@ protocol TileApp: AnyObject {
     /// What to save for session restore (handed back to the descriptor's `restore`).
     /// Return nil to leave this window out of the session.
     var sessionState: JSONValue? { get }
+    /// The terminal inside this tile, if it is one or hosts one (e.g. Claude Code): its folder,
+    /// `mlctl` token and process stats count as a terminal's.
+    var hostedTerminal: TerminalApp? { get }
 }
 
 extension TileApp {
@@ -38,21 +41,29 @@ extension TileApp {
     var hasUnsavedState: Bool { false }
     func requestClose() -> Bool { false }
     var sessionState: JSONValue? { .object([:]) } // restorable, no state needed
+    var hostedTerminal: TerminalApp? { self as? TerminalApp }
 }
 
 /// A shortcut key for launching an app; the modifier is Lucent's (⌘ or ⌥, see Settings).
 struct AppShortcut {
     let character: String?
     let keyCodes: [UInt16]
-    /// How it's shown, without the modifier, e.g. "B" or "↩".
+    /// How it's shown, without the modifier, e.g. "B", "⇧G" or "↩".
     let label: String
+    /// Mod+Shift+key instead of Mod+key.
+    var shift = false
 
     static func key(_ c: Character) -> AppShortcut {
         AppShortcut(character: String(c).lowercased(), keyCodes: [], label: String(c).uppercased())
     }
+    static func shiftKey(_ c: Character) -> AppShortcut {
+        AppShortcut(character: String(c).lowercased(), keyCodes: [], label: "⇧" + String(c).uppercased(), shift: true)
+    }
     static let returnKey = AppShortcut(character: nil, keyCodes: [36, 76], label: "↩")
 
+    /// Whether `e` (already known to carry the MacLucent modifier, with or without Shift) is this.
     func matches(_ e: NSEvent) -> Bool {
+        guard e.modifierFlags.contains(.shift) == shift else { return false }
         if keyCodes.contains(e.keyCode) { return true }
         guard let character else { return false }
         return e.charactersIgnoringModifiers?.lowercased() == character
@@ -153,6 +164,18 @@ enum AppRegistry {
                           ClaudeApp(manager: wm, cwd: s["cwd"]?.string, session: s["session"]?.string,
                                     model: s["model"]?.string, mode: s["mode"]?.string ?? "default")
                       },
+                      isAvailable: { ClaudeCLI.isInstalled }),
+        AppDescriptor(id: "claude-code", name: "Claude Code", symbolName: "apple.terminal", shortcut: .shiftKey("G"),
+                      make: { wm in ClaudeCodeApp(manager: wm, cwd: nil, suggested: wm.focusedProjectDirectory) },
+                      open: { wm, folder, cwd in
+                          let base = cwd ?? wm.focusedProjectDirectory ?? NSHomeDirectory()
+                          let path = folder.map { f -> String in
+                              let e = (f as NSString).expandingTildeInPath
+                              return e.hasPrefix("/") ? e : (base as NSString).appendingPathComponent(e)
+                          }
+                          return ClaudeCodeApp(manager: wm, cwd: path ?? base)
+                      },
+                      restore: { wm, s in ClaudeCodeApp(manager: wm, cwd: s["cwd"]?.string, session: s["session"]?.string) },
                       isAvailable: { ClaudeCLI.isInstalled }),
         AppDescriptor(id: "settings", name: "Settings", symbolName: "gearshape", shortcut: .key(","), singleInstance: true,
                       make: { _ in SettingsApp() }),

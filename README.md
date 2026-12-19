@@ -38,6 +38,7 @@ claims (e.g. ⌥B, ⌥F, ⌥D) no longer reach the shell.
 | ⌘ I | Stats |
 | ⌘ E | Files (opens in the focused terminal's directory) |
 | ⌘ G | Claude (only when Claude Code is installed) |
+| ⌘ ⇧G | Claude Code — the `claude` terminal UI (only when Claude Code is installed) |
 | ⌘ W | Close window |
 | ⌘ ← ↑ ↓ → | Move focus |
 | ⌘ ⇧ ← ↑ ↓ → | Swap window with neighbour (floating: move it) |
@@ -166,6 +167,15 @@ claude <folder>` opens one anywhere.
 - When it finishes or needs you while you're on another workspace or app, you get a notification.
 - Session restore brings the conversation back (Claude Code resumes it; the earlier messages are
   read from its own session file).
+- The terminal button hands the conversation to a **Claude Code** tile (below) and closes the chat.
+
+### Claude Code
+
+⌘ ⇧G (or launcher → **Claude Code**) runs Claude Code's own terminal interface in a tile. It first
+asks where: the focused terminal's or Files tile's folder (selected — just press ↩), your recent
+Claude Code projects (↑↓ ↩), a field to filter them or type a path, and **Choose Folder…**. Files' right-click menu has **Open Claude Code Here**, and
+`mlctl dispatch launch claude-code <folder>` opens one anywhere. Quitting Claude Code closes the
+tile; session restore reopens it in the same folder and resumes the conversation.
 
 ### Ports
 

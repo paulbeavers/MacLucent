@@ -778,6 +778,11 @@ extension FilesApp: NSMenuDelegate, NSTextFieldDelegate, QLPreviewPanelDataSourc
             item("Open Terminal Here") { [weak self] in
                 self?.manager?.openTerminal(in: n.isFolder ? n.url.path : n.url.deletingLastPathComponent().path)
             }
+            if AppRegistry.app("claude-code")?.available == true {
+                item("Open Claude Code Here") { [weak self] in
+                    self?.manager?.launch("claude-code", argument: n.isFolder ? n.url.path : n.url.deletingLastPathComponent().path)
+                }
+            }
             item("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting(t.map(\.url)) }
             menu.addItem(.separator())
             item(t.count == 1 ? "Copy Path" : "Copy Paths") { [weak self] in self?.copyToPasteboard(t) }

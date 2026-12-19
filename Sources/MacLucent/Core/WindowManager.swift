@@ -70,7 +70,7 @@ final class WindowManager {
         guard let d = AppRegistry.app(id) else { return }
         guard d.available else {
             Notifier.shared.post(summary: "\(d.name) isn't available",
-                                 body: id == "claude" ? "Install Claude Code first: https://claude.com/claude-code" : "")
+                                 body: id.hasPrefix("claude") ? "Install Claude Code first: https://claude.com/claude-code" : "")
             return
         }
         if let action = d.action {
@@ -222,7 +222,7 @@ final class WindowManager {
     }
 
     var focusedTerminalDirectory: String? {
-        (current.focused?.app as? TerminalApp)?.currentDirectory
+        current.focused?.app.hostedTerminal?.currentDirectory
     }
 
     /// The folder the focused tile is about: a terminal's directory or a Files tile's folder.
@@ -702,12 +702,13 @@ final class WindowManager {
         // when the modifier is ⌥) go straight to the focused app.
         guard flags.contains(mod) else { return current.focused?.app.handleKey(e) ?? false }
 
+        // App launch shortcuts come from the registry (Mod+key, or Mod+Shift+key).
+        if flags == mod || flags == [mod, .shift],
+           let app = AppRegistry.available.first(where: { $0.shortcut?.matches(e) == true }) {
+            launch(app.id)
+            return true
+        }
         if flags == mod {
-            // App launch shortcuts come from the registry.
-            if let app = AppRegistry.available.first(where: { $0.shortcut?.matches(e) == true }) {
-                launch(app.id)
-                return true
-            }
             switch (code, chars) {
             case (48, _): cycleWorkspaces(1); return true // Mod+Tab (⌘Tab belongs to macOS)
             case (_, "d"): showLauncher(); return true
