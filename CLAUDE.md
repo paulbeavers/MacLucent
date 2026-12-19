@@ -55,6 +55,7 @@ open build/MacLucent.app          # native full screen (own Space); --windowed /
 | `Apps/ScratchpadApp.swift`, `Apps/NotesStore.swift` | Scratchpad: Markdown notes as files in `~/.config/maclucent/notes` (`MarkdownStyler`, click-to-toggle tasks) |
 | `Apps/ClaudeApp.swift`, `Apps/ClaudeSession.swift` | Claude tile: chat UI (`ChatEntry`, `ChatInputView`, permission bar) over `ClaudeProcess` (Claude Code in stream-json mode), `ClaudeCLI` detection, `ClaudeHistory` (resume), `ChatMarkdown` |
 | `Apps/ClaudeActivity.swift`, `UI/ClaudePanel.swift` | Claude Windows panel: `ClaudeActivityReporting` (both Claude tiles), `ClaudeTranscript` (cached jsonl tail), `ClaudePanelView` / `ClaudeWindowRow` |
+| `Apps/ClaudeUsage.swift` | Token usage from all transcripts (`TokenCount`, `DayUsage`), incremental background scan |
 | `Apps/ClaudeCodeApp.swift` | Claude Code tile: start screen (`RecentFolder` from `~/.claude/projects`, `FolderRow`), then a hosted `TerminalApp` running `claude` |
 | `Apps/FilesApp.swift` | Files: NSOutlineView folder tree (`FileNode`), `GitStatus` (porcelain), FSEvents live updates, Quick Look, `PathBar` breadcrumbs |
 | `Apps/MarkdownApp.swift`, `Apps/MarkdownHTML.swift` | Markdown viewer: WKWebView over the `mlmd:` scheme handler, live reload; own GFM → HTML converter |
@@ -289,6 +290,16 @@ Don't add per-app `switch` statements elsewhere. App shortcuts must not clash wi
   toggles the popup, also the Dock badge. Both it and the popup use `WindowManager.claudeWindows()`
   and are fed by one 1 s `.common`-mode timer (`claudeTick`, also called from `updateBar`) — the
   popup has no timer of its own. Hidden when no Claude tiles exist.
+  **Usage** (`ClaudeUsage`; user chose the popup for it — row: "2.4M this session", footer: today's
+  tokens · prompts · sessions; a Stats chart is the planned next step). Tokens, never money (a
+  subscription has no per-token bill). Claude Code writes a reply once per content block with the
+  same `message.id` and identical `usage` — count each id once (per file for session totals,
+  globally for days, since forks/resumes can repeat lines). Subagents are in
+  `<session>/subagents/*.jsonl` and count. Prompts = main-chain user text that isn't `<…>`/interrupt.
+  Files are read incrementally (offset to the last newline) on a background queue, at most every 3 s
+  while the popup is shown; only files modified today + the open sessions are scanned. Verified
+  against an independent Python count (session and today, exact apart from replies written between
+  the runs).
 - **Markdown viewer** (`markdown`, no shortcut; user asked for "an MD file viewer that can be launched
   from terminal or files"). `xdg-open *.md`, Enter in Files (right-click → Open in Editor still edits)
   and `mlctl launch markdown [file|folder]` open it; the launcher opens the focused project's README.

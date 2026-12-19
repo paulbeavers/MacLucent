@@ -32,6 +32,8 @@ struct ClaudeActivity {
     var model: String?
     /// Tokens in the context at the latest reply (input incl. cache + output).
     var contextTokens: Int?
+    /// The session's transcript, once Claude Code has written one (for `ClaudeUsage`).
+    var transcript: URL?
 
     /// "Opus 5.5" from "claude-opus-5-5" (dated ids lose the date).
     static func modelName(_ id: String) -> String {

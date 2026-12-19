@@ -308,6 +308,7 @@ extension ClaudeCodeApp: ClaudeActivityReporting {
             a.since = t.lastMessageAt ?? t.modified
             a.model = t.model
             a.contextTokens = t.contextTokens
+            a.transcript = url
             // Idle title but a tool call without a result: Claude Code is asking for permission.
             if a.state == .idle, t.pendingTool, let m = t.lastMessageAt ?? t.modified, Date().timeIntervalSince(m) > 2 { a.state = .needsInput }
         } else if a.state == .idle {

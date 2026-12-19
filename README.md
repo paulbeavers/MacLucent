@@ -191,7 +191,11 @@ lists all open Claude and Claude Code windows, the one you used last at the top.
 - the conversation's topic (Claude Code's title) and your latest message;
 - what Claude did last — a tool call such as `Edit  Sources/App.swift`, or the start of its answer;
 - the model and how full its context is (`Opus 5.5 · 123k · 12% context` — yellow from 60 %, red
-  from 85 %).
+  from 85 %), and the tokens the whole session has used so far (hover for input / cache / output).
+
+The footer totals today's Claude Code use across every session, open in MacLucent or not:
+tokens, prompts you typed and sessions. These are token counts read from Claude Code's own
+transcripts, not costs.
 
 Windows that want you come first — "Needs your OK", then "Finished · not seen" — then the rest,
 most recently used first.

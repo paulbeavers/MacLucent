@@ -683,6 +683,7 @@ extension ClaudeApp: ClaudeActivityReporting {
         var a = ClaudeActivity(folder: cwd, state: .idle, since: busy ? turnStart : last)
         a.model = summary?.model
         a.contextTokens = summary?.contextTokens
+        a.transcript = transcriptFile?.url
         if pending != nil { a.state = .needsInput } else if busy { a.state = .working }
         else if !entries.contains(where: { if case .user = $0.kind { return true }; return false }) { a.state = .notStarted }
         // The latest prompt, and what Claude did since (newest first).

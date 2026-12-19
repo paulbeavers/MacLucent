@@ -21,6 +21,9 @@ final class ClaudePanelView: NSView {
     private let scroll = NSScrollView()
     private let list = FlippedView()
     private let emptyLabel = NSTextField(wrappingLabelWithString: "")
+    /// Today's Claude Code use across all sessions (`ClaudeUsage`).
+    private let footer = NSView()
+    private let footerLabel = NSTextField(labelWithString: "")
     private var rows: [ClaudeWindowRow] = []
     /// The keyboard selection (↑/↓, Enter). Kept by identity so list rebuilds don't move it.
     private weak var selected: TileWindow?
@@ -59,6 +62,12 @@ final class ClaudePanelView: NSView {
         emptyLabel.alignment = .center
         list.addSubview(emptyLabel)
 
+        footer.wantsLayer = true
+        footerLabel.font = c.uiFont(11, weight: .medium)
+        footerLabel.lineBreakMode = .byTruncatingTail
+        footer.addSubview(footerLabel)
+        addSubview(footer)
+
         NotificationCenter.default.addObserver(self, selector: #selector(configChanged), name: .configDidChange, object: nil)
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
                                        owner: self, userInfo: nil))
@@ -85,6 +94,8 @@ final class ClaudePanelView: NSView {
 
     func refresh() {
         var items = manager?.claudeWindows() ?? []
+        ClaudeUsage.refresh(sessions: items.compactMap { $0.activity.transcript })
+        let usage = ClaudeUsage.snapshot
         // Rows don't move under the pointer: while it's over the panel, keep the shown order.
         if pointerInside, Set(items.map { ObjectIdentifier($0.tile) }) == Set(rows.map { ObjectIdentifier($0.tile) }) {
             items = rows.compactMap { r in items.first { $0.tile === r.tile } }
@@ -120,7 +131,18 @@ final class ClaudePanelView: NSView {
         for (row, item) in zip(rows, items) {
             row.isSelected = item.tile === selected
             row.update(item.activity, workspace: item.workspace, isFocused: item.tile === focused,
-                       unseen: item.unseen, branch: item.activity.folder.flatMap(GitHead.branch(at:)))
+                       unseen: item.unseen, branch: item.activity.folder.flatMap(GitHead.branch(at:)),
+                       sessionTokens: item.activity.transcript.flatMap { usage.sessions[$0.path] })
+        }
+        let today = usage.today
+        if today.tokens.total > 0 || today.prompts > 0 {
+            let sessions = today.sessions.count
+            footerLabel.stringValue = "Today: \(TokenCount.short(today.tokens.total)) tokens · \(today.prompts) prompt\(today.prompts == 1 ? "" : "s")"
+                + " · \(sessions) session\(sessions == 1 ? "" : "s")"
+            footerLabel.toolTip = "All Claude Code sessions today, open in MacLucent or not\n\(today.tokens.breakdown)"
+        } else {
+            footerLabel.stringValue = "Today: no Claude use yet"
+            footerLabel.toolTip = nil
         }
         countLabel.stringValue = items.isEmpty ? "" : "\(items.count)"
         let m = c.modSymbol
@@ -166,6 +188,7 @@ final class ClaudePanelView: NSView {
     }
 
     private let headerH: CGFloat = 36
+    private let footerH: CGFloat = 28
     private let rowH: CGFloat = 86
 
     private var contentHeight: CGFloat { rows.isEmpty ? 64 : CGFloat(rows.count) * rowH + 6 }
@@ -175,7 +198,7 @@ final class ClaudePanelView: NSView {
         let margin = c.gapsOut
         let stageH = bounds.height - top
         let maxH = max(120, min(stageH * 0.8, stageH - margin * 2))
-        let h = min(headerH + max(contentHeight, 200), maxH)
+        let h = min(headerH + max(contentHeight, 200) + footerH, maxH)
         let w = min(Self.maxWidth, bounds.width - margin * 2)
         var x: CGFloat, y: CGFloat
         if let offset {
@@ -199,7 +222,11 @@ final class ClaudePanelView: NSView {
         titleLabel.frame.origin = CGPoint(x: 14, y: (headerH - titleLabel.frame.height) / 2)
         countLabel.frame.origin = CGPoint(x: titleLabel.frame.maxX + 6, y: (headerH - countLabel.frame.height) / 2)
         closeButton.frame = CGRect(x: b.width - 30, y: (headerH - 18) / 2, width: 18, height: 18)
-        scroll.frame = CGRect(x: 0, y: headerH, width: b.width, height: b.height - headerH)
+        scroll.frame = CGRect(x: 0, y: headerH, width: b.width, height: b.height - headerH - footerH)
+        footer.frame = CGRect(x: 0, y: b.height - footerH, width: b.width, height: footerH)
+        footerLabel.sizeToFit()
+        footerLabel.frame = CGRect(x: 14, y: (footerH - footerLabel.frame.height) / 2,
+                                   width: b.width - 28, height: footerLabel.frame.height)
         let w = scroll.contentSize.width
         list.frame = CGRect(x: 0, y: 0, width: w, height: max(contentHeight, scroll.contentSize.height))
         for (i, r) in rows.enumerated() {
@@ -238,6 +265,8 @@ final class ClaudePanelView: NSView {
         countLabel.textColor = c.overlay0
         closeButton.contentTintColor = c.overlay0
         emptyLabel.textColor = c.overlay0
+        footer.layer?.backgroundColor = c.crust.withAlphaComponent(1).cgColor
+        footerLabel.textColor = c.subtext
     }
 }
 
@@ -280,6 +309,8 @@ final class ClaudeWindowRow: NSView {
     private let branchIcon = NSImageView()
     private let branch = NSTextField(labelWithString: "")
     private let context = NSTextField(labelWithString: "")
+    /// Tokens the whole session has used (left of the context figure).
+    private let usage = NSTextField(labelWithString: "")
     private var unseen = false
     private var contextFraction: Double = 0
     private let workspace = NSTextField(labelWithString: "")
@@ -319,7 +350,9 @@ final class ClaudeWindowRow: NSView {
         branch.lineBreakMode = .byTruncatingTail
         context.font = c.uiFont(11, weight: .medium)
         context.alignment = .right
-        [icon, dot, name, state, path, branchIcon, branch, workspace, prompt, action, context].forEach(addSubview)
+        usage.font = c.uiFont(11, weight: .medium)
+        usage.alignment = .right
+        [icon, dot, name, state, path, branchIcon, branch, workspace, prompt, action, usage, context].forEach(addSubview)
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
                                        owner: self, userInfo: nil))
         applyColors()
@@ -327,7 +360,8 @@ final class ClaudeWindowRow: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    func update(_ a: ClaudeActivity, workspace ws: Int, isFocused: Bool, unseen: Bool, branch br: String?) {
+    func update(_ a: ClaudeActivity, workspace ws: Int, isFocused: Bool, unseen: Bool, branch br: String?,
+                sessionTokens: TokenCount?) {
 
         activity = a
         self.isFocused = isFocused
@@ -344,6 +378,13 @@ final class ClaudeWindowRow: NSView {
         } else {
             contextFraction = 0
             context.stringValue = ""
+        }
+        if let t = sessionTokens, t.total > 0 {
+            usage.stringValue = "\(TokenCount.short(t.total)) this session" + (context.stringValue.isEmpty ? "" : " ·")
+            usage.toolTip = "Tokens this session has used (subagents included)\n\(t.breakdown)"
+        } else {
+            usage.stringValue = ""
+            usage.toolTip = nil
         }
         if let folder = a.folder {
             name.stringValue = folder == NSHomeDirectory() ? "Home" : (folder as NSString).lastPathComponent
@@ -392,7 +433,7 @@ final class ClaudeWindowRow: NSView {
         super.layout()
         let w = bounds.width
         let pad: CGFloat = 10
-        [name, state, path, branch, workspace, prompt, action, context].forEach { $0.sizeToFit() }
+        [name, state, path, branch, workspace, prompt, action, usage, context].forEach { $0.sizeToFit() }
         dot.frame = CGRect(x: pad, y: 11, width: 8, height: 8)
         state.frame = CGRect(x: w - pad - state.frame.width, y: 7, width: state.frame.width, height: state.frame.height)
         let nameX = dot.frame.maxX + 8
@@ -412,7 +453,10 @@ final class ClaudeWindowRow: NSView {
         prompt.frame = CGRect(x: nameX, y: y, width: w - nameX - pad, height: prompt.frame.height)
         y = prompt.frame.maxY + 1
         context.frame = CGRect(x: w - pad - context.frame.width, y: y, width: context.frame.width, height: context.frame.height)
-        let actionMax = context.stringValue.isEmpty ? w - pad : context.frame.minX - 10
+        let usageRight = context.stringValue.isEmpty ? w - pad : context.frame.minX - 4
+        usage.frame = CGRect(x: usageRight - usage.frame.width, y: y, width: usage.frame.width, height: usage.frame.height)
+        let rightEdge = usage.stringValue.isEmpty ? usageRight + (context.stringValue.isEmpty ? 0 : 4) : usage.frame.minX
+        let actionMax = rightEdge >= w - pad ? w - pad : rightEdge - 10
         action.frame = CGRect(x: nameX, y: y, width: max(40, actionMax - nameX), height: action.frame.height)
     }
 
@@ -452,6 +496,7 @@ final class ClaudeWindowRow: NSView {
         // overlay0 is too faint on the selection's surface1 background.
         let faint = isSelected ? c.subtext : c.overlay0
         workspace.textColor = faint
+        usage.textColor = faint
         prompt.textColor = c.text
         action.textColor = faint
     }
