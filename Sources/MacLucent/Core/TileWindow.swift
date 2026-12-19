@@ -19,8 +19,19 @@ final class TileWindow: NSView {
     private var focusedAt: Date?
     private static let useThreshold: TimeInterval = 2
 
+    /// When the user last had this window in front of them (focused, MacLucent active), for the
+    /// Claude Windows "not seen" marker. Starts at creation, so restored windows aren't flagged.
+    private var seenAt = Date()
+
+    /// Now while the window is focused and MacLucent is the active app, else when that last was so.
+    func lastSeen(now: Date = Date()) -> Date {
+        if focusedAt != nil, NSApp.isActive { seenAt = now }
+        return seenAt
+    }
+
     func noteFocus(_ focused: Bool) {
         let now = Date()
+        if focusedAt != nil, NSApp.isActive { seenAt = now }
         if focused {
             if focusedAt == nil { focusedAt = now }
         } else if let f = focusedAt {

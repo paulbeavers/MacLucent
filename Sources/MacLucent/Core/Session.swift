@@ -5,8 +5,6 @@ struct SessionFile: Codable {
     var version = 1
     var currentWorkspace: Int
     var workspaces: [WorkspaceState]
-    /// The Claude Windows panel's place (`ClaudePanelView.offset`: right, top) while it's shown.
-    var claudePanel: [Double]? = nil
 
     struct WorkspaceState: Codable {
         var index: Int
@@ -87,9 +85,7 @@ extension WindowManager {
                                 layout: layout,
                                 focused: ws.focused.flatMap { f in windows.firstIndex { $0 === f } }))
         }
-        var file = SessionFile(currentWorkspace: current.index, workspaces: states)
-        if let p = desktop.claudePanel { file.claudePanel = [p.offset.x, p.offset.y] }
-        return file
+        return SessionFile(currentWorkspace: current.index, workspaces: states)
     }
 
     /// Only windows launched from the registry, whose app agrees to be saved, are saved.
@@ -117,9 +113,6 @@ extension WindowManager {
         guard Self.sessionEnabled,
               let data = try? Data(contentsOf: SessionFile.url),
               let session = try? JSONDecoder().decode(SessionFile.self, from: data) else { return false }
-        if let o = session.claudePanel, o.count == 2 {
-            setClaudePanel(visible: true, offset: CGPoint(x: o[0], y: o[1]))
-        }
         var restoredAny = false
         for state in session.workspaces {
             guard let ws = workspaces.first(where: { $0.index == state.index }), ws.isEmpty, let layout = state.layout else { continue }

@@ -39,7 +39,7 @@ claims (e.g. ⌥B, ⌥F, ⌥D) no longer reach the shell.
 | ⌘ E | Files (opens in the focused terminal's directory) |
 | ⌘ G | Claude (only when Claude Code is installed) |
 | ⌘ ⇧G | Claude Code — the `claude` terminal UI (only when Claude Code is installed) |
-| ⌘ ⇧C | Claude Windows — show/hide the panel listing every Claude window |
+| ⌘ ⇧C | Claude Windows — show/hide the popup listing every Claude window |
 | ⌘ W | Close window |
 | ⌘ ← ↑ ↓ → | Move focus |
 | ⌘ ⇧ ← ↑ ↓ → | Swap window with neighbour (floating: move it) |
@@ -180,17 +180,25 @@ tile; session restore reopens it in the same folder and resumes the conversation
 
 ### Claude Windows
 
-⌘ ⇧C (or launcher → **Claude Windows**) shows a small panel that floats above every workspace and
+⌘ ⇧C (or launcher → **Claude Windows**) opens a popup in the middle of the screen that
 lists all open Claude and Claude Code windows, the one you used last at the top. Each row shows:
 
-- the **folder** Claude works in (name, then the full path) and which workspace the window is on;
+- the **folder** Claude works in (name, then the full path), its **git branch**, and which workspace
+  the window is on;
 - what it's doing: **Working** (and for how long), **Needs your OK** (outlined in yellow), **Idle**
-  (and since when) or **Not started**;
+  (and since when), **Finished · not seen** (Claude finished while you were in another window) or
+  **Not started**;
 - the conversation's topic (Claude Code's title) and your latest message;
-- what Claude did last — a tool call such as `Edit  Sources/App.swift`, or the start of its answer.
+- what Claude did last — a tool call such as `Edit  Sources/App.swift`, or the start of its answer;
+- the model and how full its context is (`Opus 5.5 · 123k · 12% context` — yellow from 60 %, red
+  from 85 %).
 
-Click a row to switch to that workspace and focus the window; the panel stays. Drag it by its
-header; ✕ or ⌘ ⇧C hides it. It keeps its place, and session restore brings it back. For Claude Code
+Windows that want you come first — "Needs your OK", then "Finished · not seen" — then the rest,
+most recently used first.
+
+↑/↓ select a row (the window you used before the current one is preselected); **Enter** or a
+**double-click** switches to its workspace, focuses the window and closes the popup. A single click
+focuses the window and keeps the popup open. Drag it by its header; Esc, ✕ or ⌘ ⇧C closes it. For Claude Code
 windows the state comes from Claude Code's terminal title and its transcript, so "Needs your OK" is
 a best guess there (a tool call that hasn't finished while Claude Code is idle).
 

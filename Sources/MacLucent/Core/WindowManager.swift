@@ -549,18 +549,13 @@ final class WindowManager {
         setClaudePanel(visible: desktop.claudePanel == nil)
     }
 
-    /// Where the panel was when last hidden, so showing it again puts it back there.
-    private var claudePanelOffset: CGPoint?
-
-    func setClaudePanel(visible: Bool, offset: CGPoint? = nil) {
+    /// The popup always opens centred on the stage (user: bigger, in the middle, closes on pick).
+    func setClaudePanel(visible: Bool) {
         if visible, desktop.claudePanel == nil {
             let p = ClaudePanelView(manager: self)
-            // Default: bottom right (notifications use the top right).
-            p.offset = offset ?? claudePanelOffset ?? CGPoint(x: 0, y: max(0, desktop.stage.frame.height - 420))
             p.onClose = { [weak self] in self?.setClaudePanel(visible: false) }
             desktop.showClaudePanel(p)
-        } else if !visible, let p = desktop.claudePanel {
-            claudePanelOffset = p.offset
+        } else if !visible, desktop.claudePanel != nil {
             desktop.hideClaudePanel()
         }
     }
@@ -727,6 +722,9 @@ final class WindowManager {
             }
             return false
         }
+
+        // Claude Windows popup: ↑/↓/Enter/Esc (no modifiers) pick a window while it's shown.
+        if let p = desktop.claudePanel, flags.isEmpty, p.handleKey(e) { return true }
 
         // maclucent.conf bindings come first, so they can replace MacLucent's own.
         if let bind = UserConfig.shared.binding(for: e) {

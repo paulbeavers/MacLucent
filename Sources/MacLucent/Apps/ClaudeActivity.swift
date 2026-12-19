@@ -28,6 +28,29 @@ struct ClaudeActivity {
     var lastAction: String?
     /// When the current turn started (working) or when anything last happened.
     var since: Date?
+    /// The model of the latest reply (API id, e.g. "claude-opus-5-5").
+    var model: String?
+    /// Tokens in the context at the latest reply (input incl. cache + output).
+    var contextTokens: Int?
+
+    /// "Opus 5.5" from "claude-opus-5-5" (dated ids lose the date).
+    static func modelName(_ id: String) -> String {
+        var parts = id.split(separator: "-").map(String.init)
+        if parts.first == "claude" { parts.removeFirst() }
+        if let last = parts.last, last.count == 8, Int(last) != nil { parts.removeLast() }
+        guard let family = parts.first else { return id }
+        let version = parts.dropFirst().filter { Int($0) != nil }.joined(separator: ".")
+        return family.prefix(1).uppercased() + family.dropFirst() + (version.isEmpty ? "" : " \(version)")
+    }
+
+    /// The model's context window: 1M for current models, 200k for the older ones
+    /// (Claude 3.x, Opus 4/4.1/4.5, Sonnet 4/4.5, Haiku 4.5 — platform docs, Dec 2026).
+    static func contextWindow(_ id: String?, used: Int) -> Int {
+        let small = ["claude-3", "claude-opus-4-5", "claude-opus-4-1", "claude-opus-4-2025",
+                     "claude-sonnet-4-5", "claude-sonnet-4-2025", "claude-haiku-4-5"]
+        let window = id.map { m in small.contains { m.hasPrefix($0) } } == true ? 200_000 : 1_000_000
+        return used > window ? 1_000_000 : window
+    }
 }
 
 @MainActor
@@ -49,6 +72,8 @@ enum ClaudeTranscript {
         /// The last message's own timestamp (resuming a session appends bookkeeping lines, so the
         /// file's date isn't when anything happened).
         var lastMessageAt: Date?
+        var model: String?
+        var contextTokens: Int?
     }
 
     private static let iso: ISO8601DateFormatter = {
@@ -87,6 +112,12 @@ enum ClaudeTranscript {
                   o["isSidechain"] as? Bool != true, o["isMeta"] as? Bool != true,
                   let msg = o["message"] as? [String: Any] else { continue }
             if let t = o["timestamp"] as? String, let d = iso.date(from: t) { s.lastMessageAt = d }
+            if type == "assistant", let m = msg["model"] as? String, m.hasPrefix("claude"),
+               let u = msg["usage"] as? [String: Any] {
+                s.model = m
+                s.contextTokens = ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"]
+                    .reduce(0) { $0 + ((u[$1] as? NSNumber)?.intValue ?? 0) }
+            }
             if let text = msg["content"] as? String {
                 if type == "user", let p = prompt(text) { s.lastPrompt = p; s.lastAction = nil }
                 continue
@@ -124,5 +155,35 @@ enum ClaudeTranscript {
         guard !line.isEmpty else { return nil }
         let plain = line.replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "`", with: "")
         return plain.count > 200 ? String(plain.prefix(200)) + "…" : plain
+    }
+}
+
+/// The checked-out branch of the repository containing a folder, read straight from `.git/HEAD`
+/// (no git subprocess; cheap enough for the panel's 1 s refresh). Handles worktrees and
+/// submodules (`.git` file with `gitdir:`); a detached HEAD gives the short commit.
+enum GitHead {
+    static func branch(at folder: String) -> String? {
+        let fm = FileManager.default
+        var dir = URL(fileURLWithPath: folder).standardizedFileURL
+        while true {
+            let git = dir.appendingPathComponent(".git")
+            var isDir: ObjCBool = false
+            if fm.fileExists(atPath: git.path, isDirectory: &isDir) {
+                var gitDir = git
+                if !isDir.boolValue {
+                    guard let text = try? String(contentsOf: git, encoding: .utf8),
+                          let line = text.split(whereSeparator: \.isNewline).first, line.hasPrefix("gitdir:") else { return nil }
+                    let path = line.dropFirst("gitdir:".count).trimmingCharacters(in: .whitespaces)
+                    gitDir = path.hasPrefix("/") ? URL(fileURLWithPath: path) : dir.appendingPathComponent(path)
+                }
+                guard let head = try? String(contentsOf: gitDir.appendingPathComponent("HEAD"), encoding: .utf8)
+                    .trimmingCharacters(in: .whitespacesAndNewlines) else { return nil }
+                if head.hasPrefix("ref: refs/heads/") { return String(head.dropFirst("ref: refs/heads/".count)) }
+                return head.count >= 7 ? String(head.prefix(7)) : nil
+            }
+            let parent = dir.deletingLastPathComponent()
+            if parent.path == dir.path { return nil }
+            dir = parent
+        }
     }
 }

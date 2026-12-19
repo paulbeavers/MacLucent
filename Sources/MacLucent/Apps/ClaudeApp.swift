@@ -20,6 +20,8 @@ final class ClaudeApp: NSObject, TileApp {
     private var c: Config { .shared }
     private let cwd: String
     private var sessionID: String?
+    /// The session's transcript file, looked up once per session id (Claude Windows polls).
+    private var transcriptFile: (id: String, url: URL)?
     private var model: String?
     private var mode: String
     private let process = ClaudeProcess()
@@ -674,10 +676,13 @@ final class ClaudeApp: NSObject, TileApp {
 
 extension ClaudeApp: ClaudeActivityReporting {
     var claudeActivity: ClaudeActivity {
+        if let id = sessionID, transcriptFile?.id != id, let url = ClaudeHistory.file(for: id) { transcriptFile = (id, url) }
+        let summary = transcriptFile.flatMap { ClaudeTranscript.summary(of: $0.url, cwd: cwd) }
         // After a restore nothing has happened yet: the transcript says when the conversation was last active.
-        let last = lastEvent ?? sessionID.flatMap { ClaudeHistory.file(for: $0) }
-            .flatMap { ClaudeTranscript.summary(of: $0, cwd: cwd)?.lastMessageAt }
+        let last = lastEvent ?? summary?.lastMessageAt
         var a = ClaudeActivity(folder: cwd, state: .idle, since: busy ? turnStart : last)
+        a.model = summary?.model
+        a.contextTokens = summary?.contextTokens
         if pending != nil { a.state = .needsInput } else if busy { a.state = .working }
         else if !entries.contains(where: { if case .user = $0.kind { return true }; return false }) { a.state = .notStarted }
         // The latest prompt, and what Claude did since (newest first).

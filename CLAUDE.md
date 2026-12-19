@@ -262,17 +262,28 @@ Don't add per-app `switch` statements elsewhere. App shortcuts must not clash wi
 - **Claude Windows panel** (`claude-windows`, `Mod+⇧C`, an `action` registry entry; user: "finding the
   window I was in before" is their biggest problem with Claude — **the folder must be prominent**). A
   `ClaudePanelView` in `DesktopView` (above stage and bar, below toasts/overlays), pinned across
-  workspaces, never key. `WindowManager.window(at:)`/`divider(at:)` ignore points over it, so
+  workspaces, never key. **Opaque, up to 640 wide, opens centred** (user: translucent was "too hard to
+  read", wanted it bigger in the middle); Enter/double-click focuses and closes it, single click focuses
+  and keeps it; while shown, `WindowManager.handleKey` hands it unmodified ↑/↓/Enter/Esc
+  (`ClaudePanelView.handleKey`) — they don't reach the focused tile then. `WindowManager.window(at:)`/`divider(at:)` ignore points over it, so
   focus-follows-mouse and split drags don't act on the tile beneath. Rows: tiles whose app conforms
   to `ClaudeActivityReporting` (no per-app switch), ordered by `TileWindow.lastUsed` — focus counts
   only after 2 s, because focus-follows-mouse passes over tiles on the way to the panel; the order is
-  frozen while the pointer is inside it. Refreshes every 1 s while shown and on `updateBar`. Claude
+  frozen while the pointer is inside it. Refreshes every 1 s while shown and on `updateBar`. The
+  preselected row is the most recent window other than the focused one. Only the selection gets a
+  background (user found two highlighted rows confusing); the focused tile shows "· current".
+  Also per row (user asked for these three): **git branch** (`GitHead` reads `.git/HEAD` up the folder
+  tree, worktree `gitdir:` files too — no subprocess); **model + context** from the transcript's last
+  main-chain assistant `usage` (input + cache creation + cache read + output; window 1M for current
+  models, 200k for Claude 3.x / Opus 4–4.5 / Sonnet 4–4.5 / Haiku 4.5 per the platform docs, 1M if
+  usage exceeds it); **"Finished · not seen"** = idle, has a prompt, and the last message is newer than
+  `TileWindow.lastSeen` (focused while MacLucent is active; starts at creation so restored tiles
+  aren't flagged). Sort: needs-OK, then not-seen, then `lastUsed`. Claude
   Code state comes from its OSC title — `✳ Topic` idle, `◐`/`◑ Topic` working (checked with Claude
   Code 2.1.353 in a pty) — plus the transcript tail: a `tool_use` without `tool_result` while idle =
   "Needs your OK" (not verified live: the user's permission settings auto-allow edits). Times come
-  from the messages' `timestamp`, not the file date (`--resume` appends bookkeeping lines). Default
-  place bottom right (toasts use the top right); offset (from the right edge / stage top) is kept
-  when hidden and saved in `session.json` (`claudePanel`) while shown.
+  from the messages' `timestamp`, not the file date (`--resume` appends bookkeeping lines). A drag
+  moves it for that showing only; it isn't session-restored.
 - **Markdown viewer** (`markdown`, no shortcut; user asked for "an MD file viewer that can be launched
   from terminal or files"). `xdg-open *.md`, Enter in Files (right-click → Open in Editor still edits)
   and `mlctl launch markdown [file|folder]` open it; the launcher opens the focused project's README.

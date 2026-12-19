@@ -1,16 +1,18 @@
 import AppKit
 
-/// Claude Windows: a small panel pinned above every workspace that lists the open Claude tiles
+/// Claude Windows: an opaque popup, centred over the stage, that lists the open Claude tiles
 /// (chat and Claude Code) — folder first, then what each is doing — most recently used first.
-/// Clicking a row switches to its workspace and focuses it; the panel stays. Toggled with
-/// Mod+⇧C (registry entry "claude-windows"); dragged by its header. Never takes keyboard focus.
+/// Clicking a row switches to its workspace and focuses it; double-click or Enter (↑/↓ select)
+/// does the same and closes the popup, Esc closes it. Toggled with Mod+⇧C (registry entry
+/// "claude-windows"); dragged by its header. Never becomes first responder: the WM's key monitor
+/// passes it ↑/↓/Enter/Esc while it's shown.
 final class ClaudePanelView: NSView {
     weak var manager: WindowManager?
     var onClose: (() -> Void)?
-    /// Where the panel sits: its top-right corner's distance from the desktop's right edge and
-    /// from the top of the stage, so it keeps its place when the screen size changes.
-    var offset = CGPoint(x: 0, y: 0)
-    static let width: CGFloat = 360
+    /// nil = centred on the stage. After a drag: its top-right corner's distance from the
+    /// desktop's right edge and from the top of the stage.
+    var offset: CGPoint?
+    static let maxWidth: CGFloat = 640
 
     private let header = PanelHeaderView()
     private let titleLabel = NSTextField(labelWithString: "Claude Windows")
@@ -20,6 +22,9 @@ final class ClaudePanelView: NSView {
     private let list = FlippedView()
     private let emptyLabel = NSTextField(wrappingLabelWithString: "")
     private var rows: [ClaudeWindowRow] = []
+    /// The keyboard selection (↑/↓, Enter). Kept by identity so list rebuilds don't move it.
+    private weak var selected: TileWindow?
+    private var didInitialSelection = false
     private var timer: Timer?
     private var c: Config { .shared }
 
@@ -83,15 +88,34 @@ final class ClaudePanelView: NSView {
 
     // MARK: Content
 
-    /// The Claude tiles, most recently used first.
-    private func claudeWindows() -> [(TileWindow, Int)] {
+    private struct Item {
+        let tile: TileWindow
+        let workspace: Int
+        let activity: ClaudeActivity
+        /// Finished after the user last looked at the window.
+        let unseen: Bool
+        /// Wants the user: waiting for an OK, or finished and not seen yet.
+        var rank: Int { activity.state == .needsInput ? 0 : unseen ? 1 : 2 }
+    }
+
+    /// The Claude tiles: the ones that want you first (needs your OK, then finished but not
+    /// seen), then most recently used.
+    private func claudeWindows() -> [Item] {
         guard let wm = manager else { return [] }
         let now = Date()
-        return wm.workspaces.flatMap { ws in ws.windows.filter { $0.app is ClaudeActivityReporting }.map { ($0, ws.index) } }
-            .sorted { a, b in
-                let ua = a.0.lastUsed(now: now), ub = b.0.lastUsed(now: now)
-                return ua != ub ? ua > ub : a.1 < b.1
+        let items: [Item] = wm.workspaces.flatMap { ws in
+            ws.windows.compactMap { tile -> Item? in
+                guard let reporter = tile.app as? ClaudeActivityReporting else { return nil }
+                let a = reporter.claudeActivity
+                let unseen = a.state == .idle && a.lastPrompt != nil && (a.since.map { $0 > tile.lastSeen(now: now) } ?? false)
+                return Item(tile: tile, workspace: ws.index, activity: a, unseen: unseen)
             }
+        }
+        return items.sorted { a, b in
+            if a.rank != b.rank { return a.rank < b.rank }
+            let ua = a.tile.lastUsed(now: now), ub = b.tile.lastUsed(now: now)
+            return ua != ub ? ua > ub : a.workspace < b.workspace
+        }
     }
 
     private var pointerInside = false
@@ -99,16 +123,22 @@ final class ClaudePanelView: NSView {
     func refresh() {
         var items = claudeWindows()
         // Rows don't move under the pointer: while it's over the panel, keep the shown order.
-        if pointerInside, Set(items.map { ObjectIdentifier($0.0) }) == Set(rows.map { ObjectIdentifier($0.tile) }) {
-            items = rows.compactMap { r in items.first { $0.0 === r.tile } }
+        if pointerInside, Set(items.map { ObjectIdentifier($0.tile) }) == Set(rows.map { ObjectIdentifier($0.tile) }) {
+            items = rows.compactMap { r in items.first { $0.tile === r.tile } }
         }
-        if items.map({ ObjectIdentifier($0.0) }) != rows.map({ ObjectIdentifier($0.tile) }) {
+        if items.map({ ObjectIdentifier($0.tile) }) != rows.map({ ObjectIdentifier($0.tile) }) {
             rows.forEach { $0.removeFromSuperview() }
-            rows = items.map { tile, _ in
+            rows = items.map { item in
+                let tile = item.tile
                 let r = ClaudeWindowRow(tile: tile)
                 r.onClick = { [weak self, weak tile] in
                     guard let self, let tile else { return }
+                    self.select(tile)
                     self.manager?.focus(tile)
+                }
+                r.onActivate = { [weak self, weak tile] in
+                    guard let tile else { return }
+                    self?.activate(tile)
                 }
                 list.addSubview(r)
                 return r
@@ -116,9 +146,18 @@ final class ClaudePanelView: NSView {
             superview?.needsLayout = true
         }
         let focused = manager?.current.focused
-        for (row, (tile, ws)) in zip(rows, items) {
-            guard let reporter = tile.app as? ClaudeActivityReporting else { continue }
-            row.update(reporter.claudeActivity, workspace: ws, isFocused: tile === focused)
+        // First showing: preselect the most recent window other than the focused one (Enter
+        // jumps back to where you were before); afterwards keep the selection if it's still there.
+        if !didInitialSelection, !items.isEmpty {
+            didInitialSelection = true
+            selected = items.first { $0.tile !== focused }?.tile ?? items[0].tile
+        } else if let s = selected, !items.contains(where: { $0.tile === s }) {
+            selected = items.first?.tile
+        }
+        for (row, item) in zip(rows, items) {
+            row.isSelected = item.tile === selected
+            row.update(item.activity, workspace: item.workspace, isFocused: item.tile === focused,
+                       unseen: item.unseen, branch: item.activity.folder.flatMap(GitHead.branch(at:)))
         }
         countLabel.stringValue = items.isEmpty ? "" : "\(items.count)"
         let m = c.modSymbol
@@ -127,7 +166,43 @@ final class ClaudePanelView: NSView {
         needsLayout = true
     }
 
-    private let headerH: CGFloat = 32
+    // MARK: Selection
+
+    private func select(_ tile: TileWindow) {
+        selected = tile
+        for r in rows { r.isSelected = r.tile === tile; r.applyColors() }
+        scrollToSelection()
+    }
+
+    /// Focuses the tile and closes the popup.
+    private func activate(_ tile: TileWindow) {
+        manager?.focus(tile)
+        onClose?()
+    }
+
+    private func scrollToSelection() {
+        guard let r = rows.first(where: { $0.tile === selected }) else { return }
+        list.scrollToVisible(r.frame.insetBy(dx: 0, dy: -4))
+    }
+
+    /// ↑/↓ move the selection, Enter opens it, Esc closes. Returns whether the key was used.
+    func handleKey(_ e: NSEvent) -> Bool {
+        switch e.keyCode {
+        case 53: onClose?(); return true
+        case 36, 76:
+            if let t = selected { activate(t) } else { onClose?() }
+            return true
+        case 125, 126:
+            guard !rows.isEmpty else { return true }
+            let i = rows.firstIndex { $0.tile === selected } ?? -1
+            let n = e.keyCode == 125 ? min(rows.count - 1, i + 1) : max(0, i - 1)
+            select(rows[n].tile)
+            return true
+        default: return false
+        }
+    }
+
+    private let headerH: CGFloat = 36
     private let rowH: CGFloat = 86
 
     private var contentHeight: CGFloat { rows.isEmpty ? 64 : CGFloat(rows.count) * rowH + 6 }
@@ -135,11 +210,18 @@ final class ClaudePanelView: NSView {
     /// Sets the frame from `offset` inside `bounds` (desktop coordinates), below `top`.
     func place(in bounds: CGRect, top: CGFloat) {
         let margin = c.gapsOut
-        let maxH = max(120, bounds.height - top - margin * 2)
-        let h = min(headerH + contentHeight, maxH)
-        let w = Self.width
-        var x = bounds.width - margin - offset.x - w
-        var y = top + margin + offset.y
+        let stageH = bounds.height - top
+        let maxH = max(120, min(stageH * 0.8, stageH - margin * 2))
+        let h = min(headerH + max(contentHeight, 200), maxH)
+        let w = min(Self.maxWidth, bounds.width - margin * 2)
+        var x: CGFloat, y: CGFloat
+        if let offset {
+            x = bounds.width - margin - offset.x - w
+            y = top + margin + offset.y
+        } else {
+            x = (bounds.width - w) / 2
+            y = top + (stageH - h) * 0.4 // a little above the middle
+        }
         x = min(max(margin, x), bounds.width - margin - w)
         y = min(max(top + margin, y), bounds.height - margin - h)
         frame = CGRect(x: x.rounded(), y: y.rounded(), width: w, height: h)
@@ -164,12 +246,12 @@ final class ClaudePanelView: NSView {
     }
 
     private func dragged(dx: CGFloat, dy: CGFloat) {
-        offset.x -= dx
-        offset.y += dy
         guard let sv = superview as? DesktopView else { return }
+        let margin = c.gapsOut
+        let o = offset ?? CGPoint(x: sv.bounds.width - margin - frame.maxX, y: frame.minY - sv.stage.frame.minY - margin)
+        offset = CGPoint(x: o.x - dx, y: o.y + dy)
         place(in: sv.bounds, top: sv.stage.frame.minY)
         // Keep what's actually shown, so the next drag starts from the clamped place.
-        let margin = c.gapsOut
         offset = CGPoint(x: sv.bounds.width - margin - frame.maxX, y: frame.minY - sv.stage.frame.minY - margin)
     }
 
@@ -183,11 +265,12 @@ final class ClaudePanelView: NSView {
 
     private func applyColors() {
         appearance = c.appearance
-        layer?.backgroundColor = c.tileBackground(c.mantle).cgColor
+        // Opaque (not the window-opacity setting): it sits over tiles and must stay readable.
+        layer?.backgroundColor = c.mantle.withAlphaComponent(1).cgColor
         layer?.cornerRadius = c.rounding + 2
         layer?.borderWidth = max(1, c.borderSize)
         layer?.borderColor = c.accent.withAlphaComponent(0.6).cgColor
-        header.layer?.backgroundColor = c.tileBackground(c.crust).cgColor
+        header.layer?.backgroundColor = c.crust.withAlphaComponent(1).cgColor
         titleLabel.textColor = c.text
         countLabel.textColor = c.overlay0
         closeButton.contentTintColor = c.overlay0
@@ -223,11 +306,19 @@ final class PanelHeaderView: NSView {
 final class ClaudeWindowRow: NSView {
     let tile: TileWindow
     var onClick: (() -> Void)?
+    /// Double-click: open and close the popup.
+    var onActivate: (() -> Void)?
+    var isSelected = false
     private let icon = NSImageView()
     private let dot = NSView()
     private let name = NSTextField(labelWithString: "")
     private let state = NSTextField(labelWithString: "")
     private let path = NSTextField(labelWithString: "")
+    private let branchIcon = NSImageView()
+    private let branch = NSTextField(labelWithString: "")
+    private let context = NSTextField(labelWithString: "")
+    private var unseen = false
+    private var contextFraction: Double = 0
     private let workspace = NSTextField(labelWithString: "")
     private let prompt = NSTextField(labelWithString: "")
     private let action = NSTextField(labelWithString: "")
@@ -259,7 +350,13 @@ final class ClaudeWindowRow: NSView {
         prompt.lineBreakMode = .byTruncatingTail
         action.font = c.terminalFont(size: 11)
         action.lineBreakMode = .byTruncatingTail
-        [icon, dot, name, state, path, workspace, prompt, action].forEach(addSubview)
+        branchIcon.image = NSImage(systemSymbolName: "arrow.triangle.branch", accessibilityDescription: "Branch")
+        branchIcon.symbolConfiguration = .init(pointSize: 10, weight: .medium)
+        branch.font = c.uiFont(11, weight: .medium)
+        branch.lineBreakMode = .byTruncatingTail
+        context.font = c.uiFont(11, weight: .medium)
+        context.alignment = .right
+        [icon, dot, name, state, path, branchIcon, branch, workspace, prompt, action, context].forEach(addSubview)
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
                                        owner: self, userInfo: nil))
         applyColors()
@@ -267,9 +364,23 @@ final class ClaudeWindowRow: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    func update(_ a: ClaudeActivity, workspace ws: Int, isFocused: Bool) {
+    func update(_ a: ClaudeActivity, workspace ws: Int, isFocused: Bool, unseen: Bool, branch br: String?) {
         activity = a
         self.isFocused = isFocused
+        self.unseen = unseen
+        branch.stringValue = br ?? ""
+        branch.isHidden = br == nil
+        branchIcon.isHidden = br == nil
+        if let used = a.contextTokens, used > 0 {
+            let window = ClaudeActivity.contextWindow(a.model, used: used)
+            contextFraction = Double(used) / Double(window)
+            let model = a.model.map { ClaudeActivity.modelName($0) + " · " } ?? ""
+            context.stringValue = "\(model)\(Self.tokens(used)) · \(Int((contextFraction * 100).rounded()))% context"
+            context.toolTip = "\(used.formatted()) of \(window.formatted()) tokens in the context"
+        } else {
+            contextFraction = 0
+            context.stringValue = ""
+        }
         if let folder = a.folder {
             name.stringValue = folder == NSHomeDirectory() ? "Home" : (folder as NSString).lastPathComponent
             path.stringValue = (folder as NSString).abbreviatingWithTildeInPath
@@ -282,12 +393,12 @@ final class ClaudeWindowRow: NSView {
             let secs = Date().timeIntervalSince(since)
             switch a.state {
             case .working: s += " · " + Self.elapsed(secs)
-            case .idle: s += " · " + Self.ago(secs)
+            case .idle: s = unseen ? "Finished · not seen" : s + " · " + Self.ago(secs)
             default: break
             }
         }
         state.stringValue = s
-        workspace.stringValue = "Workspace \(ws)"
+        workspace.stringValue = isFocused ? "Workspace \(ws) · current" : "Workspace \(ws)"
         let kind = tile.app is ClaudeCodeApp ? "Claude Code" : "Claude chat"
         if let topic = a.topic, let p = a.lastPrompt {
             prompt.stringValue = "\(topic) — \(p)"
@@ -299,6 +410,10 @@ final class ClaudeWindowRow: NSView {
             .compactMap { $0 }.joined(separator: "\n")
         applyColors()
         needsLayout = true
+    }
+
+    static func tokens(_ n: Int) -> String {
+        n >= 1_000_000 ? String(format: "%.1fM", Double(n) / 1_000_000) : n >= 1000 ? "\(n / 1000)k" : "\(n)"
     }
 
     static func elapsed(_ s: TimeInterval) -> String {
@@ -313,7 +428,7 @@ final class ClaudeWindowRow: NSView {
         super.layout()
         let w = bounds.width
         let pad: CGFloat = 10
-        [name, state, path, workspace, prompt, action].forEach { $0.sizeToFit() }
+        [name, state, path, branch, workspace, prompt, action, context].forEach { $0.sizeToFit() }
         dot.frame = CGRect(x: pad, y: 11, width: 8, height: 8)
         state.frame = CGRect(x: w - pad - state.frame.width, y: 7, width: state.frame.width, height: state.frame.height)
         let nameX = dot.frame.maxX + 8
@@ -322,11 +437,19 @@ final class ClaudeWindowRow: NSView {
                             height: name.frame.height)
         var y = name.frame.maxY
         workspace.frame = CGRect(x: w - pad - workspace.frame.width, y: y, width: workspace.frame.width, height: workspace.frame.height)
-        path.frame = CGRect(x: nameX, y: y, width: max(40, workspace.frame.minX - nameX - 8), height: path.frame.height)
+        // Path, then the branch right after it; the path gives way first when space runs out.
+        let lineMax = workspace.frame.minX - 8
+        let branchW = branch.isHidden ? 0 : min(branch.frame.width, max(60, (lineMax - nameX) * 0.4)) + 18
+        let pathW = min(path.frame.width, max(40, lineMax - nameX - branchW))
+        path.frame = CGRect(x: nameX, y: y, width: pathW, height: path.frame.height)
+        branchIcon.frame = CGRect(x: path.frame.maxX + 8, y: y + 1, width: 12, height: path.frame.height - 2)
+        branch.frame = CGRect(x: branchIcon.frame.maxX + 3, y: y, width: max(0, branchW - 18), height: branch.frame.height)
         y = path.frame.maxY + 3
         prompt.frame = CGRect(x: nameX, y: y, width: w - nameX - pad, height: prompt.frame.height)
         y = prompt.frame.maxY + 1
-        action.frame = CGRect(x: nameX, y: y, width: w - nameX - pad, height: action.frame.height)
+        context.frame = CGRect(x: w - pad - context.frame.width, y: y, width: context.frame.width, height: context.frame.height)
+        let actionMax = context.stringValue.isEmpty ? w - pad : context.frame.minX - 10
+        action.frame = CGRect(x: nameX, y: y, width: max(40, actionMax - nameX), height: action.frame.height)
     }
 
     func applyColors() {
@@ -335,27 +458,45 @@ final class ClaudeWindowRow: NSView {
         switch activity.state {
         case .working: color = c.accent
         case .needsInput: color = c.yellow
-        case .idle: color = c.palette.green
+        case .idle: color = unseen ? c.accent : c.palette.green
         case .notStarted: color = c.overlay0
         }
         dot.layer?.backgroundColor = color.cgColor
         state.textColor = activity.state == .notStarted ? c.overlay0 : color
-        layer?.backgroundColor = isFocused ? c.surface0.withAlphaComponent(0.85).cgColor
-            : hovered ? c.surface0.withAlphaComponent(0.45).cgColor : nil
-        layer?.borderWidth = activity.state == .needsInput ? 1 : 0
-        layer?.borderColor = c.yellow.withAlphaComponent(0.6).cgColor
-        name.textColor = isFocused ? c.accent : c.text
+        state.font = c.uiFont(11.5, weight: unseen ? .bold : .medium)
+        branchIcon.contentTintColor = c.subtext
+        branch.textColor = c.subtext
+        // Context: plain until it fills up — yellow from 60 %, red from 85 %.
+        context.textColor = contextFraction >= 0.85 ? c.palette.red : contextFraction >= 0.6 ? c.yellow
+            : isSelected ? c.subtext : c.overlay0
+        // Only the selection is highlighted (user: two highlighted rows looked odd); the focused
+        // window is marked by "· current" next to its workspace, hover by a faint outline.
+        layer?.backgroundColor = isSelected ? c.surface1.cgColor : nil
+        if isSelected {
+            layer?.borderWidth = 1.5
+            layer?.borderColor = c.accent.cgColor
+        } else if activity.state == .needsInput {
+            layer?.borderWidth = 1
+            layer?.borderColor = c.yellow.withAlphaComponent(0.6).cgColor
+        } else {
+            layer?.borderWidth = hovered ? 1 : 0
+            layer?.borderColor = c.surface1.cgColor
+        }
+        name.textColor = c.text
         icon.contentTintColor = c.subtext
         path.textColor = c.subtext
-        workspace.textColor = c.overlay0
+        // overlay0 is too faint on the selection's surface1 background.
+        let faint = isSelected ? c.subtext : c.overlay0
+        workspace.textColor = faint
         prompt.textColor = c.text
-        action.textColor = c.overlay0
+        action.textColor = faint
     }
 
     override func mouseEntered(with event: NSEvent) { hovered = true; applyColors() }
     override func mouseExited(with event: NSEvent) { hovered = false; applyColors() }
     override func mouseDown(with event: NSEvent) {}
     override func mouseUp(with event: NSEvent) {
-        if bounds.contains(convert(event.locationInWindow, from: nil)) { onClick?() }
+        guard bounds.contains(convert(event.locationInWindow, from: nil)) else { return }
+        if event.clickCount >= 2 { onActivate?() } else { onClick?() }
     }
 }
