@@ -206,6 +206,15 @@ focuses the window and keeps the popup open. Drag it by its header; Esc, ✕ or 
 windows the state comes from Claude Code's terminal title and its transcript, so "Needs your OK" is
 a best guess there (a tool call that hasn't finished while Claude Code is idle).
 
+**Search past conversations:** just start typing while the popup is open. Open windows that match
+stay at the top; below them, **Past sessions** lists every Claude Code conversation that matches —
+folder, branch, title, when it was last active and the line that matched, with your words
+highlighted. It searches your prompts, Claude's replies and the files it changed. With nothing
+typed, the five most recent closed conversations are listed. **Enter** (or a double-click) resumes
+the selected one in a Claude Code window in its folder (or switches to its window if it's still
+open); ⌫ edits the search, Esc clears it, a second Esc closes the popup. Claude Code keeps
+conversations for 30 days unless you raise `cleanupPeriodDays` in `~/.claude/settings.json`.
+
 While any Claude window is open, the top bar shows a ✨ next to the layout mode. It shows the number
 of windows that want you — **yellow** if one needs your OK, the accent colour if one finished while
 you were elsewhere — and is dimmed when nothing is waiting. A pulsing dot means a Claude is working.

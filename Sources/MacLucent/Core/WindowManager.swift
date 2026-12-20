@@ -740,8 +740,8 @@ final class WindowManager {
             return false
         }
 
-        // Claude Windows popup: ↑/↓/Enter/Esc (no modifiers) pick a window while it's shown.
-        if let p = desktop.claudePanel, flags.isEmpty, p.handleKey(e) { return true }
+        // Claude Windows popup: ↑/↓/Enter/Esc pick a window, typing (Shift too) searches.
+        if let p = desktop.claudePanel, flags.isSubset(of: [.shift]), p.handleKey(e) { return true }
 
         // maclucent.conf bindings come first, so they can replace MacLucent's own.
         if let bind = UserConfig.shared.binding(for: e) {

@@ -55,6 +55,7 @@ open build/MacLucent.app          # native full screen (own Space); --windowed /
 | `Apps/ScratchpadApp.swift`, `Apps/NotesStore.swift` | Scratchpad: Markdown notes as files in `~/.config/maclucent/notes` (`MarkdownStyler`, click-to-toggle tasks) |
 | `Apps/ClaudeApp.swift`, `Apps/ClaudeSession.swift` | Claude tile: chat UI (`ChatEntry`, `ChatInputView`, permission bar) over `ClaudeProcess` (Claude Code in stream-json mode), `ClaudeCLI` detection, `ClaudeHistory` (resume), `ChatMarkdown` |
 | `Apps/ClaudeActivity.swift`, `UI/ClaudePanel.swift` | Claude Windows panel: `ClaudeActivityReporting` (both Claude tiles), `ClaudeTranscript` (cached jsonl tail), `ClaudePanelView` / `ClaudeWindowRow` |
+| `Apps/ClaudeSessionIndex.swift` | Past-conversation search: `PastSession` (folder, branch, title, prompts/replies/changed files), incremental background index |
 | `Apps/ClaudeUsage.swift` | Token usage from all transcripts (`TokenCount`, `DayUsage`), incremental background scan |
 | `Apps/ClaudeCodeApp.swift` | Claude Code tile: start screen (`RecentFolder` from `~/.claude/projects`, `FolderRow`), then a hosted `TerminalApp` running `claude` |
 | `Apps/FilesApp.swift` | Files: NSOutlineView folder tree (`FileNode`), `GitStatus` (porcelain), FSEvents live updates, Quick Look, `PathBar` breadcrumbs |
@@ -300,6 +301,20 @@ Don't add per-app `switch` statements elsewhere. App shortcuts must not clash wi
   while the popup is shown; only files modified today + the open sessions are scanned. Verified
   against an independent Python count (session and today, exact apart from replies written between
   the runs).
+  **Search** (user picked "search past sessions + resume" and chose the popup over a separate tile).
+  Typing goes to the popup (WM passes unmodified *and Shift* keys while it's shown; ⌫ edits, Esc
+  clears then closes, Tab/←/→ swallowed). Open windows are filtered (folder/branch/topic/prompt/
+  action, else their whole indexed conversation); below, `ClaudeSessionIndex.search` lists sessions
+  not open — all words must match folder/branch/title/text; snippet = newest text with the most
+  words. Empty query → 5 most recent closed sessions ("RECENT SESSIONS"). Index = main-chain
+  prompts, assistant text, and Edit/Write/MultiEdit/NotebookEdit paths (no tool output — it drowned
+  matches; no Read paths); title = `ai-title` line, `custom-title` wins. Built incrementally on a
+  background queue (force on popup open, then ≤ every 5 s); measured 1.2 s for all 22 sessions
+  (~190 MB), searches < 10 ms. Enter → `WindowManager.resumeClaudeSession`: focus the open window
+  with that transcript, else a Claude Code tile `ClaudeCodeApp(cwd:session:)` — **must start in
+  the session's own `cwd`** (`claude --resume` only finds sessions of the current project); a
+  missing folder posts a toast. Claude Code deletes transcripts after 30 days (`cleanupPeriodDays`).
+  An attributed `stringValue` drops a label's truncation — snippets set a paragraph style.
 - **Markdown viewer** (`markdown`, no shortcut; user asked for "an MD file viewer that can be launched
   from terminal or files"). `xdg-open *.md`, Enter in Files (right-click → Open in Editor still edits)
   and `mlctl launch markdown [file|folder]` open it; the launcher opens the focused project's README.
