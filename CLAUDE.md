@@ -433,6 +433,10 @@ Logs go to `~/Library/Logs/MacLucent/`.
   (`native-apps-wip`, `native-apps`) were deleted; MacLucent has only its own built-in tile apps.
   (2026-11-14: the user started that idea as a **separate project, `../shoji`** — a real Hyprland-style
   tiling WM for macOS with its own bar/dock. Keep MacLucent itself free of native-app tiling.)
+- **IDE / code editor** (discussed 2026-12-20, user: "hold off"). Recommended: Monaco in a WKWebView
+  tile (bundled offline via a scheme handler like `mlmd:`), theme from `Palette`, reload on external
+  changes (Claude edits files); later LSP (spawn language servers, JSON-RPC via
+  `WKScriptMessageHandler`), git/Claude diff view; skip DAP. Watch WM-vs-editor key conflicts.
 - **VMs, next stages** (branch `vms`): management (edit CPUs/memory, resize disk, clone,
   snapshots), graphical display (`VZVirtualMachineView`), shared folders (virtiofs), more images.
 - **Containers, next ideas**: volumes/networks, `docker system df` + prune, Compose up/down per
