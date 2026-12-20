@@ -65,6 +65,7 @@ struct SettingsFile: Codable {
     var floatingWorkspaces: [Int]?
     var modifierKey: String?
     var restoreSession: Bool?
+    var useAllDisplays: Bool?
     var gnuTools: Bool?
     var theme: String?
 }
@@ -112,6 +113,8 @@ final class Config {
     var focusFollowsMouse = false
     /// Reopen the previous session's workspaces, layouts, terminals and browser tabs at launch.
     var restoreSession = true
+    /// Multi-monitor: a MacLucent window (own bar and workspace) on every display. Off: main display only.
+    var useAllDisplays = true
     /// ⌘ (default) or ⌥ for all Lucent shortcuts. Standard macOS ones (copy/paste, quit) stay on ⌘.
     var modifierKey: ModifierKey = .command
     var mod: NSEvent.ModifierFlags { modifierKey == .option ? .option : .command }
@@ -259,7 +262,7 @@ final class Config {
             workspaceAnimationDuration: workspaceAnimationDuration, homepage: homepage, searchURL: searchURL,
             terminalFontSize: terminalFontSize, terminalFontFamily: terminalFontFamily ?? "",
             wallpaperPath: wallpaperPath ?? "", floatingWorkspaces: floatingWorkspaces.sorted(),
-            modifierKey: modifierKey.rawValue, restoreSession: restoreSession, gnuTools: gnuTools, theme: themeID)
+            modifierKey: modifierKey.rawValue, restoreSession: restoreSession, useAllDisplays: useAllDisplays, gnuTools: gnuTools, theme: themeID)
     }
 
     func apply(_ f: SettingsFile) {
@@ -289,6 +292,7 @@ final class Config {
         if let v = f.floatingWorkspaces { floatingWorkspaces = Set(v) }
         if let v = f.modifierKey.flatMap(ModifierKey.init(rawValue:)) { modifierKey = v }
         if let v = f.restoreSession { restoreSession = v }
+        if let v = f.useAllDisplays { useAllDisplays = v }
         if let v = f.gnuTools { gnuTools = v }
     }
 

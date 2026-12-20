@@ -20,6 +20,7 @@ enum Control {
       dispatch <dispatcher> [arg]  run a window-manager action (see below); `dispatch` may be left out
       clients                      list windows
       workspaces                   list workspaces
+      monitors                     list displays (each shows one workspace)
       activewindow                 the focused window
       apps                         app ids for `dispatch launch`
       binds                        keybindings from maclucent.conf
@@ -27,15 +28,19 @@ enum Control {
       version                      MacLucent version and build
       help                         this text
 
-      -j                           JSON output (clients, workspaces, activewindow, apps, version)
+      -j                           JSON output (clients, workspaces, monitors, activewindow, apps, version)
 
     dispatchers:
       exec <command…>              new terminal tile running the command (in the current folder)
       run <command…>               run a command in the background (no tile; log: ~/Library/Logs/MacLucent/run.log)
       launch <app> [arg]           open an app: terminal [command], browser [url], files [folder], markdown [file], …
-      workspace <n | +n | -n>      switch workspace
-      movetoworkspace <n>          move the focused window to workspace n
-      movefocus <l|r|u|d>          move focus
+      workspace <n | +n | -n>      switch workspace (each display has its own 1–9)
+      movetoworkspace <n>          move the focused window to workspace n of its display
+      movefocus <l|r|u|d>          move focus (past the edge: to the next display)
+      focusmonitor <n|l|r|u|d|+1|-1>
+                                   focus a display (numbered left to right, see `monitors`)
+      movetomonitor <n|l|r|u|d|+1|-1>
+                                   move the focused window to a display's current workspace and follow it
       swapwindow <l|r|u|d>         swap the focused window with its neighbour
       focuswindow <id>             focus a window (ids from `clients`)
       closewindow <id>             close a window
@@ -68,6 +73,7 @@ enum Control {
             guard let w = wm.current.focused else { return json ? .ok("{}") : .ok("no focused window") }
             return .ok(json ? encode(client(w, wm: wm)) : describe(w, wm: wm))
         case "workspaces": return workspaces(wm, json: json)
+        case "monitors": return monitors(wm, json: json)
         case "reload":
             let errors = UserConfig.shared.load()
             guard UserConfig.path != nil else { return .error("no maclucent.conf for this instance") }
@@ -203,6 +209,7 @@ enum Control {
     static let dispatchers: Set<String> = [
         "exec", "run", "launch", "workspace", "movetoworkspace", "movefocus", "swapwindow", "focuswindow",
         "closewindow", "killactive", "fullscreen", "togglefloating", "togglesplit", "dismissnotify",
+        "focusmonitor", "movetomonitor",
     ]
 
     /// Runs a shell command without a tile, with the same environment as MacLucent's terminals
@@ -270,21 +277,28 @@ enum Control {
                 guard let d = Int(arg) else { return badArg }
                 wm.switchRelative(d)
             } else {
-                guard let n = Int(arg), wm.workspaces.contains(where: { $0.index == n }) else { return badArg }
+                guard let n = Int(arg), wm.focusedMonitor.workspace(n) != nil else { return badArg }
                 wm.switchTo(n)
             }
         case "movetoworkspace":
-            guard let n = Int(arg), wm.workspaces.contains(where: { $0.index == n }) else { return badArg }
+            guard let n = Int(arg), wm.focusedMonitor.workspace(n) != nil else { return badArg }
             wm.moveFocused(to: n)
         case "movefocus":
             guard let d = direction() else { return badArg }
             wm.focus(d)
+        case "focusmonitor", "movetomonitor":
+            let target: Monitor?
+            if let d = direction() { target = wm.monitor(toward: d) }
+            else if arg.hasPrefix("+") || arg.hasPrefix("-"), let n = Int(arg) { target = wm.monitor(relative: n) }
+            else if let n = Int(arg), n >= 1, n <= wm.monitors.count { target = wm.monitorsLeftToRight[n - 1] }
+            else { return badArg }
+            guard let m = target else { return .ok() } // no display in that direction
+            if name == "focusmonitor" { wm.focusMonitor(m) } else { wm.moveFocused(toMonitor: m) }
         case "swapwindow":
             guard let d = direction() else { return badArg }
             wm.swap(d)
         case "focuswindow":
-            guard let w = window(), let ws = wm.workspace(of: w) else { return badArg }
-            if ws !== wm.current { wm.switchTo(ws.index) }
+            guard let w = window() else { return badArg }
             wm.focus(w)
         case "closewindow":
             guard let w = window() else { return badArg }
@@ -306,7 +320,8 @@ enum Control {
         let ws = wm.workspace(of: w)
         var o: [String: Any] = [
             "id": w.id, "app": w.appID ?? "", "title": w.app.title,
-            "workspace": ws?.index ?? 0, "focused": ws === wm.current && ws?.focused === w,
+            "workspace": ws?.index ?? 0, "monitor": ws.flatMap { monitorNumber(wm.owner(of: $0), wm) } ?? 0,
+            "focused": ws === wm.current && ws?.focused === w,
             "floating": ws?.mode == .floating, "fullscreen": ws?.fullscreen === w,
             "at": [Int(w.frame.minX), Int(w.frame.minY)], "size": [Int(w.frame.width), Int(w.frame.height)],
         ]
@@ -325,17 +340,39 @@ enum Control {
         return s
     }
 
+    private static func monitorNumber(_ m: Monitor?, _ wm: WindowManager) -> Int? {
+        m.flatMap { m in wm.monitorsLeftToRight.firstIndex { $0 === m } }.map { $0 + 1 }
+    }
+
+    /// Each display's workspaces that have windows or are shown (numbers repeat per display).
     private static func workspaces(_ wm: WindowManager, json: Bool) -> Reply {
-        let list = wm.workspaces.filter { !$0.isEmpty || $0 === wm.current }
+        let many = wm.monitors.count > 1
+        let list = wm.monitorsLeftToRight.flatMap { m in m.workspaces.filter { !$0.isEmpty || $0 === m.current } }
         let objs: [[String: Any]] = list.map { ws in
             var o: [String: Any] = ["id": ws.index, "windows": ws.windows.count,
-                                    "mode": ws.mode == .floating ? "floating" : "tiled", "active": ws === wm.current]
+                                    "mode": ws.mode == .floating ? "floating" : "tiled", "active": ws === wm.current,
+                                    "shown": wm.isVisible(ws), "monitor": monitorNumber(wm.owner(of: ws), wm) ?? 0]
             if let f = ws.focused { o["focusedWindow"] = f.id }
             return o
         }
         if json { return .ok(encode(objs)) }
         return .ok(zip(list, objs).map { ws, o in
-            "Workspace \(ws.index)\(ws === wm.current ? " (active)" : ""):\n\twindows: \(o["windows"]!)\n\tmode: \(o["mode"]!)\n"
+            let place = many ? " on monitor \(o["monitor"]!)" : ""
+            let state = ws === wm.current ? " (active)" : (many && wm.isVisible(ws) ? " (shown)" : "")
+            return "Workspace \(ws.index)\(place)\(state):\n\twindows: \(o["windows"]!)\n\tmode: \(o["mode"]!)\n"
+        }.joined(separator: "\n"))
+    }
+
+    private static func monitors(_ wm: WindowManager, json: Bool) -> Reply {
+        let list = wm.monitorsLeftToRight
+        let objs: [[String: Any]] = list.enumerated().map { n, m in
+            let f = m.window.frame
+            return ["id": n + 1, "display": m.displayID, "workspace": m.current.index, "focused": m === wm.focusedMonitor,
+                    "at": [Int(f.minX), Int(f.minY)], "size": [Int(f.width), Int(f.height)]]
+        }
+        if json { return .ok(encode(objs)) }
+        return .ok(zip(list, objs).map { m, o in
+            "Monitor \(o["id"]!)\(m === wm.focusedMonitor ? " (focused)" : ""):\n\tworkspace: \(o["workspace"]!)\n\tsize: \(Int(m.window.frame.width))x\(Int(m.window.frame.height))\n\tdisplay: \(m.displayID)\n"
         }.joined(separator: "\n"))
     }
 

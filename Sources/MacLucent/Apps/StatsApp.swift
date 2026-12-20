@@ -144,12 +144,16 @@ final class StatsApp: NSObject, TileApp {
 
     private func refreshWorkspaces() {
         guard let wm = manager else { return }
-        let rows = wm.workspaces.filter { !$0.isEmpty || $0 === wm.current }.map { ws -> [String] in
+        let displays = wm.monitorsLeftToRight
+        let rows = displays.flatMap { m in m.workspaces.filter { !$0.isEmpty || $0 === wm.current } }.map { ws -> [String] in
+            // Each display has its own 1–9: prefix the display number when there are several.
+            let n = displays.firstIndex { $0 === wm.owner(of: ws) }.map { $0 + 1 } ?? 0
+            let name = displays.count > 1 ? "\(n)·\(ws.index)" : "\(ws.index)"
             var kinds: [String: Int] = [:]
             for w in ws.windows { kinds[Self.kind(of: w), default: 0] += 1 }
             let detail = kinds.sorted { $0.key < $1.key }.map { "\($0.value) \($0.key)" }.joined(separator: ", ")
             let mode = ws.fullscreen != nil ? "fullscreen" : (ws.mode == .floating ? "floating" : "tiled")
-            return ["\(ws.index)\(ws === wm.current ? "  •" : "")", mode, "\(ws.windows.count)", detail.isEmpty ? "empty" : detail]
+            return ["\(name)\(ws === wm.current ? "  •" : "")", mode, "\(ws.windows.count)", detail.isEmpty ? "empty" : detail]
         }
         workspacesTable.set(columns: ["Workspace", "Mode", "Windows", "Contents"], rows: rows, numeric: [2])
     }

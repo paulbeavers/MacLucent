@@ -136,8 +136,8 @@ final class HelpOverlay: OverlayView {
     static let bindings: [(String, String)] = [
         ("⌘ D", "App launcher"),
         ("⌘ W", "Close window"),
-        ("⌘ ←↑↓→", "Move focus"),
-        ("⌘ ⇧ ←↑↓→", "Swap window (floating: move)"),
+        ("⌘ ←↑↓→", "Move focus (past the edge: next display)"),
+        ("⌘ ⇧ ←↑↓→", "Swap window, or move it to the next display (floating: move)"),
         ("⌘ ⌃ ←↑↓→", "Resize split (floating: resize)"),
         ("⌘ J", "Toggle split direction"),
         ("⌘ F", "Fullscreen window"),

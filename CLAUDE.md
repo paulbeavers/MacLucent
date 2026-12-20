@@ -36,7 +36,7 @@ open build/MacLucent.app          # native full screen (own Space); --windowed /
 | File | Role |
 |---|---|
 | `main.swift`, `AppDelegate.swift` | Window setup (native full screen default), menus, full-screen title-bar hiding, autosave timer, debug flags |
-| `Core/WindowManager.swift` | The "compositor": workspaces, focus, keybindings (local NSEvent monitor), animations, floating drags |
+| `Core/WindowManager.swift` | The "compositor": workspaces, `Monitor`s (one window per display), focus, keybindings (local NSEvent monitor), animations, floating drags |
 | `Core/LayoutTree.swift` | Dwindle binary tree: insert/remove/swap/resize, geometry, neighbour search |
 | `Core/Workspace.swift` | Workspace model (tiled/floating mode) + view (gap-drag resize, floating edge resize, empty hint) |
 | `Core/TileWindow.swift` | Window decoration: gradient border, rounding, shadow, dim |
@@ -346,6 +346,38 @@ Don't add per-app `switch` statements elsewhere. App shortcuts must not clash wi
   `responds(to: "_setDeveloperExtrasEnabled:")`). Keep both.
 - **Containers log buttons**: live logs (`docker logs -f`, running only) and log history
   (`docker logs --timestamps … | less -R +G`, also for stopped containers).
+- **Multiple displays** (branch `multi-monitor`, 2026-12-20; user: developers won't use it without dual
+  monitors). **Each display has its own workspaces 1–9** — user's choice after trying the alternatives
+  on 3 displays: Hyprland's shared set (clicking a workspace shown elsewhere only moved focus: "nothing
+  happens") and swapping ("now you are moving workspaces between monitors?") both felt wrong; clicking 2
+  on a display must show *that display's* 2 and never change another display.
+  `Monitor` = window + `DesktopView` (own bar/stage/toasts/overlays) + its `workspaces` + `current`;
+  `WindowManager.monitors` (never empty), `focusedMonitor`; `desktop`/`current` are the focused
+  monitor's and `workspaces` is all of them (numbers repeat), so single-display paths are unchanged.
+  Index lookups go through `focusedMonitor.workspace(n)` (keys, `mlctl workspace`/`movetoworkspace`,
+  window rules `workspace N`); bar clicks → `switchTo(n, on: thatMonitor)`. `reveal(_:)` (focusing or
+  opening a window, notifications) shows the window's workspace on its own display and focuses it.
+  Mod+arrow past the edge → `monitor(toward:)` (window frames, screen coords y-up); Mod+Shift+arrow
+  past the edge (tiled) → `moveFocused(toMonitor:)` (onto that display's current workspace).
+  Event monitors are app-wide: mouse handling resolves the event's own monitor (`shownWorkspace(for:)`;
+  drags store their workspace); keys go to the focused monitor; `NSWindow.didBecomeKey` syncs focus
+  when the user clicks another display. Only the focused display's tile has an active border. Claude
+  panel opens on the focused display (`WindowManager.claudePanel` finds it); `Notifier.stack` follows
+  focus. `floatingWorkspaces` is by number, so it applies on every display.
+  `AppDelegate.syncMonitors` makes one window per `NSScreen` (id = CGDisplay UUID); hotplug via
+  `didChangeScreenParameters` (debounced 0.5 s). Unplug → `removeMonitor`: tiles move to the
+  same-numbered workspaces of another display and are recorded in `displaced`; `addMonitor` for that
+  display id moves them back. Session: `WorkspaceState.display` (nil in old files = main display),
+  `monitors` (number shown per display), `focusedDisplay`; a saved display that's missing at launch →
+  its windows merge into the main display (`adoptMerged`) and go home when it's plugged in.
+  Native full screen is entered **one window at a time** (`enterFullScreen` queue — AppKit runs one
+  transition at a time); the full-screen title-bar windows are matched to their owner by display.
+  Setting "Use all displays" (default on) → main display only. `--windowed` never opens windows on
+  other displays; **test with `--windowed --monitors N`** (N side-by-side fake displays "fake-N" on the
+  main screen; `--snapshot` then also writes `<name>-2.png`…). Verified in background tests (3 fake
+  displays: bar click/keys only change their own display, focus/move across, unplug + replug, missing
+  display in a session; single display incl. an old-format session). The user's real setup: Dell
+  U4025QW (main) between two LG 4K.
 - **Native full screen is the default** (user wants the separate Space / Mission Control page).
   The notch strip is intentionally unused — user said not to worry about it. The title bar is
   hidden in full screen (container + AppKit's lazily created full-screen title-bar window made
@@ -378,6 +410,8 @@ The user runs MacLucent while we work. Test instances must not interfere:
   self-terminating flag like `--snapshot <png>`; or background them with `& P=$!` and `kill $P`.
 - **Never `pkill`/`killall` the app by name** — it kills the user's copy (happened once).
 - Never launch a test in native full screen (it creates a Space on the user's screen) — use `--windowed`.
+- Always add `--no-confirm-quit` when a test opens terminals: `--snapshot` quits via `terminate`, and
+  the "Quit MacLucent?" alert is modal on the user's screen (happened once, 2026-12-20).
 - Screen capture isn't permitted; `--snapshot` renders the desktop via `layer.render` (image is
   vertically flipped — `sips -f vertical`; a just-opened terminal may render blank — harmless).
 - For one-off checks, add a temporary env-gated hook in `AppDelegate.runDebugArguments`, run, then
@@ -404,7 +438,7 @@ The user runs MacLucent while we work. Test instances must not interfere:
   `swiftc` (StatsSampler references `TerminalApp`, so extract just `ProcStats`). Don't trigger Stop
   in a test instance — its NSAlert is modal and appears on the user's screen.
 
-Debug flags / env: `--windowed`, `--borderless`, `--open terminal,browser`, `--workspace N`,
+Debug flags / env: `--windowed`, `--monitors N` (with `--windowed`), `--borderless`, `--open terminal,browser`, `--workspace N`,
 `--launcher`, `--help-overlay`, `--type 'cmd\n'`, `--snapshot out.png`, `--no-confirm-quit`,
 `--bench-typing` (+`ML_BENCH_INTERVAL`), `ML_VMS_DIR=<dir>` (Machines tests — never touch the user's VMs), `ML_LATENCY_LOG=1`, `ML_PTY_LOG=<file>`,
 `ML_WINDOW_LOG=1`, `ML_SESSION_FILE=<path>`, `ML_NOTES_DIR=<dir>` (Scratchpad tests — never touch

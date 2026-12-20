@@ -41,8 +41,8 @@ claims (e.g. ⌥B, ⌥F, ⌥D) no longer reach the shell.
 | ⌘ ⇧G | Claude Code — the `claude` terminal UI (only when Claude Code is installed) |
 | ⌘ ⇧C | Claude Windows — show/hide the popup listing every Claude window |
 | ⌘ W | Close window |
-| ⌘ ← ↑ ↓ → | Move focus |
-| ⌘ ⇧ ← ↑ ↓ → | Swap window with neighbour (floating: move it) |
+| ⌘ ← ↑ ↓ → | Move focus (past the edge: to the next display) |
+| ⌘ ⇧ ← ↑ ↓ → | Swap window with neighbour; past the edge, move it to the next display (floating: move it) |
 | ⌘ ⌃ ← ↑ ↓ → | Resize split, or drag the gap between windows (floating: resize) |
 | ⌘ J | Toggle split direction |
 | ⌘ F | Fullscreen the focused window |
@@ -105,6 +105,29 @@ them in Settings → Workspaces; the choice is saved. On a floating workspace wi
 
 The tiled arrangement is kept while a workspace floats, so switching back restores it, and each
 window remembers its floating position for next time.
+
+### Multiple displays
+
+With more than one display, MacLucent opens a window on each, every one in native full screen on
+its own Space, with its own bar and **its own workspaces 1–9**. What you do on one display never
+changes another:
+
+- ⌘ 1–9 (or clicking a number in a display's bar) switches that display's workspace.
+  ⌘ ⇧ 1–9 moves the window to that workspace on the same display. ⌘ Tab cycles the display's own
+  workspaces.
+- ⌘ ←/→ (and ↑/↓) past the edge of a workspace moves focus to the display next to it.
+  ⌘ ⇧ ← → past the edge moves the window there, onto the workspace that display is showing, and
+  focus follows. (On a floating workspace those keys move the window around instead.)
+- With focus-follows-mouse, moving the pointer onto another display focuses the window under it.
+- When you unplug a display, its windows move to the same-numbered workspaces of another display
+  and keep running. When you plug it back in, they go back. The session remembers each display's
+  windows; if a display is missing at launch, its windows wait on the main display.
+- `mlctl monitors`, `mlctl focusmonitor 2|l|r|+1`, `mlctl movetomonitor …`.
+
+Turn it off in Settings → General → **Use all displays** (only the main display gets a window).
+Full screen on every display needs macOS's "Displays have separate Spaces" (System Settings →
+Desktop & Dock), which is on by default. Floating workspaces (Settings → Workspaces) apply to that
+number on every display.
 
 ### Scratchpad
 
@@ -237,8 +260,8 @@ MacLucent's terminals have a few Linux commands on `PATH` (from `MacLucent.app/C
 
 - **`mlctl`**, MacLucent's `hyprctl`: `mlctl dispatch workspace 3` (or just `mlctl workspace 3`), `dispatch exec 'npm run dev'`
   (a terminal tile running it, in the current folder), `dispatch launch browser http://localhost:3000`,
-  `movefocus l`, `movetoworkspace 2`, `killactive`, `fullscreen`, `togglefloating`, …;
-  `clients`, `workspaces`, `activewindow` (`-j` for JSON). `mlctl help` lists everything.
+  `movefocus l`, `movetoworkspace 2`, `focusmonitor 2`, `killactive`, `fullscreen`, `togglefloating`, …;
+  `clients`, `workspaces`, `monitors`, `activewindow` (`-j` for JSON). `mlctl help` lists everything.
 - **`xdg-open`**: URLs and HTML/PDF/SVG files open in a browser tile, Markdown in the viewer, folders in a Files tile, other files in
   their Mac app.
 - **`notify-send`** (`-u low|normal|critical`, `-t ms`, `-a app`): a notification in MacLucent's top-right
@@ -296,7 +319,7 @@ themes in `~/.config/maclucent/themes/*.theme` are picked up too (same format).
 When you quit (and every 15 seconds while running), MacLucent saves your session to
 `~/.config/maclucent/session.json`: each workspace's tiling layout (split directions and sizes),
 floating window positions, terminal folders, browser tabs (and the selected tab), Settings/Stats
-windows, the focused window and the current workspace. On launch it's rebuilt exactly. Terminals
+windows, the focused window and the current workspace (with several displays, per display). On launch it's rebuilt exactly. Terminals
 reopen in their folder with a fresh shell — running programs can't be restored. Turn it off in
 Settings → General → **Restore windows on launch**. (Scripted test runs — `ML_BACKGROUND`,
 `--snapshot` — never read or write the session; `ML_SESSION_FILE=<path>` points at another file.)

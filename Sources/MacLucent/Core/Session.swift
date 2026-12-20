@@ -3,11 +3,18 @@ import AppKit
 /// Saved workspaces, layouts and window contents (~/.config/maclucent/session.json).
 struct SessionFile: Codable {
     var version = 1
+    /// The focused display's workspace (the only one in files from before multi-monitor support).
     var currentWorkspace: Int
     var workspaces: [WorkspaceState]
+    /// The workspace number each display showed, by display id — including displays not connected now.
+    var monitors: [String: Int]?
+    /// The display that had keyboard focus.
+    var focusedDisplay: String?
 
     struct WorkspaceState: Codable {
         var index: Int
+        /// The display it belongs to (each display has its own workspaces); nil in older files = main display.
+        var display: String?
         var windows: [WindowState]
         /// Tiling tree; leaves refer to `windows` by position.
         var layout: Node?
@@ -61,7 +68,8 @@ extension WindowManager {
 
     func sessionSnapshot() -> SessionFile {
         var states: [SessionFile.WorkspaceState] = []
-        for ws in workspaces where !ws.isEmpty {
+        for m in monitors {
+        for ws in m.workspaces where !ws.isEmpty {
             let windows = ws.windows
             let saved = windows.map(windowState)
             // Drop windows we can't recreate (e.g. future app types) from the layout.
@@ -80,12 +88,14 @@ extension WindowManager {
                 }
             }
             guard let layout = node(ws.tree.root) else { continue }
-            states.append(.init(index: ws.index,
+            states.append(.init(index: ws.index, display: m.displayID,
                                 windows: saved.map { $0 ?? .init(kind: "none") },
                                 layout: layout,
                                 focused: ws.focused.flatMap { f in windows.firstIndex { $0 === f } }))
         }
-        return SessionFile(currentWorkspace: current.index, workspaces: states)
+        }
+        return SessionFile(currentWorkspace: current.index, workspaces: states,
+                           monitors: rememberedWorkspaces, focusedDisplay: focusedMonitor.displayID)
     }
 
     /// Only windows launched from the registry, whose app agrees to be saved, are saved.
@@ -115,7 +125,11 @@ extension WindowManager {
               let session = try? JSONDecoder().decode(SessionFile.self, from: data) else { return false }
         var restoredAny = false
         for state in session.workspaces {
-            guard let ws = workspaces.first(where: { $0.index == state.index }), ws.isEmpty, let layout = state.layout else { continue }
+            // A display that isn't connected now: its windows join the main display's workspace of the
+            // same number (and go back if that display is plugged in later).
+            let owner = state.display.flatMap { id in monitors.first { $0.displayID == id } } ?? monitors[0]
+            guard let ws = owner.workspace(state.index), let layout = state.layout else { continue }
+            let merging = !ws.isEmpty || (state.display != nil && owner.displayID != state.display)
             var tiles: [Int: TileWindow] = [:]
             for (i, ws_) in state.windows.enumerated() {
                 guard let d = AppRegistry.app(ws_.kind), let app = d.restoreApp(self, ws_.resolvedState) else { continue }
@@ -141,13 +155,19 @@ extension WindowManager {
                 }
             }
             guard let root = build(layout) else { continue }
+            if merging {
+                adoptMerged(tiles.keys.sorted().compactMap { tiles[$0] }, into: ws, from: state.display)
+                restoredAny = true
+                continue
+            }
             ws.tree.setRoot(root)
             let focused = state.focused.flatMap { tiles[$0] } ?? ws.windows.first
             if let focused { ws.noteFocused(focused) }
             restoredAny = true
         }
         guard restoredAny else { return false }
-        finishRestore(currentWorkspace: session.currentWorkspace)
+        finishRestore(currentWorkspace: session.currentWorkspace, monitorWorkspaces: session.monitors ?? [:],
+                      focusedDisplay: session.focusedDisplay)
         return true
     }
 }
